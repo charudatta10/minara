@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="description" content="Minara - A tiny production-ready blockchain">
+<link rel="manifest" href="manifest.json">
+<title>Minara</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0a0a0a;--surface:#111;--border:#222;--accent:#00ff41;--accent-dim:#00cc33;--text:#ccc;--text-dim:#666;--error:#ff4141;--font:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,monospace}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;line-height:1.6}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--accent-dim)}
+.container{max-width:960px;margin:0 auto;padding:20px}
+
+nav{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg);z-index:100}
+nav .brand{font-size:20px;font-weight:700;color:var(--accent);letter-spacing:2px}
+nav .links{display:flex;gap:20px;align-items:center}
+nav .links a{font-size:14px;color:var(--text-dim);transition:color .2s}
+nav .links a:hover{color:var(--accent)}
+
+.hero{text-align:center;padding:80px 20px 60px}
+.hero h1{font-size:48px;color:var(--accent);letter-spacing:4px;margin-bottom:12px}
+.hero .tagline{font-size:18px;color:var(--text-dim);margin-bottom:40px}
+.hero .badges{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:40px}
+.badge{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:4px;font-size:11px;color:var(--text-dim)}
+
+.actions{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 28px;border-radius:6px;font-size:15px;font-weight:600;cursor:pointer;border:none;font-family:var(--font);transition:all .2s}
+.btn-primary{background:var(--accent);color:#000}
+.btn-primary:hover{background:var(--accent-dim);transform:translateY(-1px)}
+.btn-secondary{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.btn-secondary:hover{background:rgba(0,255,65,0.08)}
+.btn svg{width:18px;height:18px}
+
+section{padding:40px 0}
+.section-title{font-size:24px;color:var(--accent);margin-bottom:20px;letter-spacing:1px}
+
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;margin-bottom:40px}
+.feature{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:24px}
+.feature h3{color:var(--accent);font-size:15px;margin-bottom:8px}
+.feature p{font-size:13px;color:var(--text-dim)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:24px;margin-bottom:20px}
+.card h2{color:var(--accent);font-size:16px;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+
+.stat-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.stat-row:last-child{border-bottom:none}
+.stat-label{color:var(--text-dim)}
+.stat-value{color:var(--accent);font-family:monospace;word-break:break-all;text-align:right;max-width:60%;overflow:hidden;text-overflow:ellipsis}
+
+.connect-bar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.connect-bar input{flex:1;min-width:200px;padding:10px 14px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;font-family:var(--font);font-size:13px}
+.connect-bar input:focus{outline:none;border-color:var(--accent)}
+.connect-bar button{padding:10px 20px}
+
+.status-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:8px}
+.status-dot.on{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+.status-dot.off{background:var(--error)}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px 8px;color:var(--accent-dim);border-bottom:1px solid var(--border);font-weight:600}
+td{padding:10px 8px;border-bottom:1px solid var(--border);color:var(--text)}
+td.mono{font-family:monospace;font-size:11px}
+
+.error{color:var(--error);font-size:13px}
+.placeholder{color:var(--text-dim);font-size:13px;font-style:italic}
+
+.install-steps{counter-reset:step}
+.install-step{display:flex;gap:16px;padding:14px 0;border-bottom:1px solid var(--border);align-items:flex-start}
+.install-step:last-child{border-bottom:none}
+.install-step::before{counter-increment:step;content:counter(step);display:flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:50%;border:1px solid var(--accent);color:var(--accent);font-size:13px;font-weight:700;flex-shrink:0}
+.install-step .step-content{font-size:13px}
+.install-step code{background:var(--bg);padding:2px 6px;border-radius:3px;font-size:12px;color:var(--accent);border:1px solid var(--border)}
+
+footer{text-align:center;padding:30px 20px;border-top:1px solid var(--border);color:var(--text-dim);font-size:12px;margin-top:40px}
+
+@media(max-width:600px){
+  .hero h1{font-size:32px}
+  .hero{padding:50px 16px 40px}
+  nav{flex-direction:column;gap:10px}
+  .connect-bar{flex-direction:column}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="brand">MINARA</span>
+  <div class="links">
+    <a href="https://github.com/chaito10/minara/blob/main/SPEC.md">Spec</a>
+    <a href="https://github.com/chaito10/minara/blob/main/docs/ARCHITECTURE.md">Architecture</a>
+    <a href="https://github.com/chaito10/minara">GitHub</a>
+  </div>
+</nav>
+
+<div class="container">
+
+<section class="hero">
+  <h1>MINARA</h1>
+  <p class="tagline">A tiny production-ready blockchain. One binary. Under 700 KB.</p>
+  <div class="badges">
+    <span class="badge">Rust</span>
+    <span class="badge">PoA Consensus</span>
+    <span class="badge">TinyVM</span>
+    <span class="badge">Ed25519</span>
+    <span class="badge">BLAKE3</span>
+    <span class="badge">P2P Networking</span>
+  </div>
+  <div class="actions">
+    <button class="btn btn-primary" onclick="downloadBinary()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Download Binary
+    </button>
+    <a class="btn btn-secondary" href="https://github.com/chaito10/minara/blob/main/SPEC.md">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      Documentation
+    </a>
+  </div>
+</section>
+
+<section>
+  <h2 class="section-title">Features</h2>
+  <div class="features">
+    <div class="feature">
+      <h3>Minimal Binary</h3>
+      <p>Single executable under 700 KB. No runtime dependencies, no database server, no framework.</p>
+    </div>
+    <div class="feature">
+      <h3>TinyVM</h3>
+      <p>Custom register-based virtual machine with 33 opcodes, gas metering, and smart contract support.</p>
+    </div>
+    <div class="feature">
+      <h3>Proof of Authority</h3>
+      <p>Deterministic validator-based consensus with proposer rotation and block signing.</p>
+    </div>
+    <div class="feature">
+      <h3>P2P Network</h3>
+      <p>Raw TCP peer protocol with discovery, gossip, chain sync. No libp2p dependency.</p>
+    </div>
+    <div class="feature">
+      <h3>Cross-Platform</h3>
+      <p>Runs on Linux, macOS, and Windows. One binary, zero configuration to start.</p>
+    </div>
+    <div class="feature">
+      <h3>Built-in Explorer</h3>
+      <p>Embedded block explorer served from the node. View blocks, transactions, and accounts.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="section-title">Quick Start</h2>
+  <div class="card">
+    <div class="install-steps">
+      <div class="install-step">
+        <div class="step-content">Download the binary for your platform using the button above, or build from source:<br><code>cargo build --release</code></div>
+      </div>
+      <div class="install-step">
+        <div class="step-content">Initialize the blockchain:<br><code>./microchain init</code></div>
+      </div>
+      <div class="install-step">
+        <div class="step-content">Start the node:<br><code>./microchain node --validator</code></div>
+      </div>
+      <div class="install-step">
+        <div class="step-content">Create a wallet:<br><code>./microchain wallet new</code></div>
+      </div>
+      <div class="install-step">
+        <div class="step-content">Send tokens:<br><code>./microchain send &lt;address&gt; 100</code></div>
+      </div>
+      <div class="install-step">
+        <div class="step-content">Deploy a contract:<br><code>./microchain contract deploy counter.bin</code></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="section-title">Connect to Your Node</h2>
+  <p style="font-size:13px;color:var(--text-dim);margin-bottom:16px">Enter the RPC endpoint of a running Minara node to view its status in real time.</p>
+  <div class="connect-bar">
+    <input type="text" id="rpcUrl" placeholder="http://127.0.0.1:8334" value="http://127.0.0.1:8334">
+    <button class="btn btn-primary" onclick="connectNode()">Connect</button>
+    <button class="btn btn-secondary" onclick="disconnectNode()">Disconnect</button>
+  </div>
+  <div id="nodeStatus" style="margin-bottom:16px">
+    <span class="status-dot off"></span> Not connected
+  </div>
+
+  <div class="card" id="chainCard" style="display:none">
+    <h2>Chain Status</h2>
+    <div id="chainInfo"><span class="placeholder">Connecting...</span></div>
+  </div>
+
+  <div class="card" id="blocksCard" style="display:none">
+    <h2>Recent Blocks</h2>
+    <div id="blocksList"><span class="placeholder">Loading...</span></div>
+  </div>
+
+  <div class="card" id="accountCard" style="display:none">
+    <h2>Account Lookup</h2>
+    <div class="connect-bar" style="margin-bottom:0">
+      <input type="text" id="lookupAddr" placeholder="Enter address (hex)">
+      <button class="btn btn-secondary" onclick="lookupAccount()">Lookup</button>
+    </div>
+    <div id="accountInfo" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card" id="peersCard" style="display:none">
+    <h2>Connected Peers</h2>
+    <div id="peersList"><span class="placeholder">Loading...</span></div>
+  </div>
+</section>
+
+<footer>
+  Minara &mdash; built with Rust. Source on <a href="https://github.com/chaito10/minara">GitHub</a>.
+</footer>
+
+</div>
+
+<script>
+const REPO = 'chaito10/minara';
+let pollInterval = null;
+let connected = false;
+
+function detectOS() {
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes('win')) return 'windows';
+  if (ua.includes('mac')) return 'macos';
+  if (ua.includes('linux')) return 'linux';
+  return 'linux';
+}
+
+function getDownloadUrl() {
+  const os = detectOS();
+  const base = 'https://github.com/' + REPO + '/releases/latest/download';
+  if (os === 'windows') return base + '/microchain-x86_64-pc-windows-msvc.exe';
+  if (os === 'macos') return base + '/microchain-x86_64-apple-darwin';
+  return base + '/microchain-x86_64-unknown-linux-gnu';
+}
+
+function downloadBinary() {
+  window.location.href = getDownloadUrl();
+}
+
+async function rpcCall(url, method, params) {
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ method: method, params: params || {} })
+  });
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  return resp.json();
+}
+
+function setConnected(ok, msg) {
+  const el = document.getElementById('nodeStatus');
+  if (ok) {
+    el.innerHTML = '<span class="status-dot on"></span> ' + msg;
+  } else {
+    el.innerHTML = '<span class="status-dot off"></span> ' + msg;
+  }
+}
+
+function showCards(show) {
+  ['chainCard','blocksCard','accountCard','peersCard'].forEach(id => {
+    document.getElementById(id).style.display = show ? 'block' : 'none';
+  });
+}
+
+function escapeHtml(s) {
+  if (s === undefined || s === null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function refreshData() {
+  const url = document.getElementById('rpcUrl').value.trim();
+  if (!url || !connected) return;
+
+  try {
+    const status = await rpcCall(url, 'get_status');
+    if (status.error) throw new Error(status.error);
+    document.getElementById('chainInfo').innerHTML =
+      '<div class="stat-row"><span class="stat-label">Chain ID</span><span class="stat-value">' + escapeHtml(status.chain_id) + '</span></div>' +
+      '<div class="stat-row"><span class="stat-label">Height</span><span class="stat-value">' + escapeHtml(status.height) + '</span></div>' +
+      '<div class="stat-row"><span class="stat-label">Tip Hash</span><span class="stat-value">' + escapeHtml(status.tip_hash) + '</span></div>' +
+      '<div class="stat-row"><span class="stat-label">Validators</span><span class="stat-value">' + escapeHtml(status.validators) + '</span></div>' +
+      '<div class="stat-row"><span class="stat-label">Accounts</span><span class="stat-value">' + escapeHtml(status.accounts) + '</span></div>';
+
+    const h = status.height || 0;
+    let blockHtml = '<table><tr><th>Height</th><th>Hash</th><th>Validator</th><th>Txs</th></tr>';
+    const promises = [];
+    for (let i = h; i >= Math.max(0, h - 9); i--) {
+      promises.push(rpcCall(url, 'get_block', { height: i }));
+    }
+    const blocks = await Promise.all(promises);
+    blocks.forEach(b => {
+      if (!b.error) {
+        blockHtml += '<tr><td>' + b.height + '</td><td class="mono">' + escapeHtml(String(b.hash).substring(0, 20)) + '...</td><td class="mono">' + escapeHtml(String(b.validator).substring(0, 20)) + '...</td><td>' + b.transactions + '</td></tr>';
+      }
+    });
+    blockHtml += '</table>';
+    document.getElementById('blocksList').innerHTML = blockHtml;
+
+    const peers = await rpcCall(url, 'get_peers');
+    if (peers.peers && peers.peers.length > 0) {
+      let pHtml = '';
+      peers.peers.forEach(p => { pHtml += '<div class="stat-row"><span class="stat-value">' + escapeHtml(p) + '</span></div>'; });
+      document.getElementById('peersList').innerHTML = pHtml;
+    } else {
+      document.getElementById('peersList').innerHTML = '<span class="placeholder">No peers connected</span>';
+    }
+
+    setConnected(true, 'Connected to ' + escapeHtml(url));
+  } catch (e) {
+    setConnected(false, 'Connection failed: ' + escapeHtml(e.message));
+    showCards(false);
+    if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+    connected = false;
+  }
+}
+
+async function connectNode() {
+  const url = document.getElementById('rpcUrl').value.trim();
+  if (!url) return;
+  connected = true;
+  showCards(true);
+  setConnected(true, 'Connecting to ' + escapeHtml(url) + '...');
+  await refreshData();
+  if (pollInterval) clearInterval(pollInterval);
+  pollInterval = setInterval(refreshData, 5000);
+}
+
+function disconnectNode() {
+  connected = false;
+  if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+  showCards(false);
+  setConnected(false, 'Not connected');
+}
+
+async function lookupAccount() {
+  const url = document.getElementById('rpcUrl').value.trim();
+  const addr = document.getElementById('lookupAddr').value.trim();
+  if (!url || !addr) return;
+  try {
+    const data = await rpcCall(url, 'get_account', { address: addr });
+    if (data.error) {
+      document.getElementById('accountInfo').innerHTML = '<span class="error">' + escapeHtml(data.error) + '</span>';
+      return;
+    }
+    document.getElementById('accountInfo').innerHTML =
+      '<div class="stat-row"><span class="stat-label">Address</span><span class="stat-value">' + escapeHtml(data.address) + '</span></div>' +
+      '<div class="stat-row"><span class="stat-label">Balance</span><span class="stat-value">' + escapeHtml(data.balance) + '</span></div>' +
+      '<div class="stat-row"><span class="stat-label">Nonce</span><span class="stat-value">' + escapeHtml(data.nonce) + '</span></div>';
+  } catch (e) {
+    document.getElementById('accountInfo').innerHTML = '<span class="error">' + escapeHtml(e.message) + '</span>';
+  }
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(function(){});
+}
+</script>
+</body>
+</html>
