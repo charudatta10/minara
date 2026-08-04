@@ -27,6 +27,9 @@ jobs:
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             artifact: microchain-x86_64-pc-windows-msvc.exe
+          - target: x86_64-pc-windows-gnu
+            os: windows-latest
+            artifact: microchain-x86_64-pc-windows-gnu.exe
 
     runs-on: ${{ matrix.os }}
     name: Build (${{ matrix.target }})
@@ -87,7 +90,8 @@ jobs:
             Download the binary for your platform:
             - **Linux x86_64**: `microchain-x86_64-unknown-linux-gnu`
             - **macOS x86_64**: `microchain-x86_64-apple-darwin`
-            - **Windows x86_64**: `microchain-x86_64-pc-windows-msvc.exe`
+            - **Windows x86_64 (MSVC)**: `microchain-x86_64-pc-windows-msvc.exe`
+            - **Windows x86_64 (GNU)**: `microchain-x86_64-pc-windows-gnu.exe`
 
             See [SPEC.md](https://github.com/${{ github.repository }}/blob/main/SPEC.md) for the consensus specification.
           files: artifacts/**/*
