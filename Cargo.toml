@@ -1,5 +1,5 @@
 [package]
-name = "microchain"
+name = "minara"
 version = "0.1.0"
 edition = "2021"
 description = "A tiny production-ready blockchain"
@@ -8,6 +8,7 @@ description = "A tiny production-ready blockchain"
 blake3 = "1"
 ed25519-dalek = { version = "2", features = ["zeroize"] }
 rand = "0.8"
+rusqlite = { version = "0.40.1", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

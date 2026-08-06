@@ -1,4 +1,4 @@
-use crate::crypto::signatures::{SecretKey, PublicKey};
+use crate::crypto::signatures::{PublicKey, SecretKey};
 use crate::crypto::Address;
 
 #[derive(Debug, Clone)]
@@ -20,7 +20,9 @@ impl ValidatorSet {
         if self.validators.is_empty() {
             return None;
         }
-        let seed = height.wrapping_mul(31).wrapping_add(timestamp.wrapping_mul(17));
+        let seed = height
+            .wrapping_mul(31)
+            .wrapping_add(timestamp.wrapping_mul(17));
         let index = (seed as usize) % self.validators.len();
         Some(self.validators[index])
     }
@@ -80,7 +82,10 @@ impl Consensus {
             return Err("Block validator not in validator set".into());
         }
 
-        if let Some(expected) = self.validator_set.select_proposer(block.header.height, block.header.timestamp) {
+        if let Some(expected) = self
+            .validator_set
+            .select_proposer(block.header.height, block.header.timestamp)
+        {
             if block.header.validator != expected {
                 return Err("Invalid proposer for this height/timestamp".into());
             }
@@ -154,7 +159,11 @@ mod tests {
         let vs = ValidatorSet::new(vec![addr], Some(secret));
         let consensus = Consensus::new(vs, 6);
 
-        let my_addr = consensus.validator_set().secret().map(|s| Address::from_public_key(&s.public_key())).unwrap();
+        let my_addr = consensus
+            .validator_set()
+            .secret()
+            .map(|s| Address::from_public_key(&s.public_key()))
+            .unwrap();
         let proposer = consensus.validator_set().select_proposer(1, 1000).unwrap();
         assert_eq!(proposer == my_addr, consensus.should_produce_block(1, 1000));
     }

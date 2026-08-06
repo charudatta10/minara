@@ -37,6 +37,5 @@ pub fn gossip_block(network: &std::sync::Arc<std::sync::Mutex<Network>>, block: 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn test_gossip_placeholder() {
-    }
+    fn test_gossip_placeholder() {}
 }

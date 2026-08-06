@@ -9,27 +9,21 @@ pub struct Memory {
 impl Memory {
     pub fn new() -> Self {
         Memory {
-            data: Vec::new(),
+            data: vec![0u8; MAX_MEMORY_SIZE],
             size: 0,
         }
     }
 
-    pub fn with_capacity(capacity: usize) -> Self {
-        let capacity = capacity.min(MAX_MEMORY_SIZE);
-        Memory {
-            data: vec![0u8; capacity],
-            size: 0,
-        }
+    pub fn with_capacity(_capacity: usize) -> Self {
+        Memory::new()
     }
 
     pub fn store(&mut self, offset: usize, value: &[u8]) -> Result<(), VmError> {
-        let end = offset.checked_add(value.len())
+        let end = offset
+            .checked_add(value.len())
             .ok_or(VmError::MemoryAccessOutOfBounds)?;
         if end > MAX_MEMORY_SIZE {
             return Err(VmError::MemoryAccessOutOfBounds);
-        }
-        if end > self.data.len() {
-            self.data.resize(end, 0);
         }
         self.data[offset..end].copy_from_slice(value);
         if end > self.size {
@@ -39,9 +33,10 @@ impl Memory {
     }
 
     pub fn load(&self, offset: usize, len: usize) -> Result<&[u8], VmError> {
-        let end = offset.checked_add(len)
+        let end = offset
+            .checked_add(len)
             .ok_or(VmError::MemoryAccessOutOfBounds)?;
-        if end > self.size {
+        if end > MAX_MEMORY_SIZE {
             return Err(VmError::MemoryAccessOutOfBounds);
         }
         Ok(&self.data[offset..end])
@@ -96,7 +91,11 @@ mod tests {
     #[test]
     fn test_memory_out_of_bounds() {
         let mem = Memory::new();
-        assert!(mem.load(0, 10).is_err());
+        assert_eq!(mem.load(0, 10).unwrap(), &[0u8; 10]);
+        assert!(mem.load(MAX_MEMORY_SIZE - 4, 8).is_err());
+        let mut mem = Memory::new();
+        assert!(mem.store(MAX_MEMORY_SIZE - 4, &[1, 2, 3]).is_ok());
+        assert!(mem.store(MAX_MEMORY_SIZE - 4, &[1, 2, 3, 4, 5]).is_err());
     }
 
     #[test]

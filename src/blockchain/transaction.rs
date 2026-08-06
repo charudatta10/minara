@@ -7,9 +7,18 @@ pub const TX_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum Payload {
-    Transfer { to: Address, amount: u64 },
-    ContractDeploy { bytecode: Vec<u8> },
-    ContractCall { contract: Address, method: String, args: Vec<Vec<u8>> },
+    Transfer {
+        to: Address,
+        amount: u64,
+    },
+    ContractDeploy {
+        bytecode: Vec<u8>,
+    },
+    ContractCall {
+        contract: Address,
+        method: String,
+        args: Vec<Vec<u8>>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,7 +80,11 @@ impl Transaction {
                 data.extend_from_slice(&(bytecode.len() as u32).to_le_bytes());
                 data.extend_from_slice(bytecode);
             }
-            Payload::ContractCall { contract, method, args } => {
+            Payload::ContractCall {
+                contract,
+                method,
+                args,
+            } => {
                 data.push(2);
                 data.extend_from_slice(contract.as_bytes());
                 let method_bytes = method.as_bytes();
@@ -106,7 +119,11 @@ impl Transaction {
                 data.extend_from_slice(&(bytecode.len() as u32).to_le_bytes());
                 data.extend_from_slice(bytecode);
             }
-            Payload::ContractCall { contract, method, args } => {
+            Payload::ContractCall {
+                contract,
+                method,
+                args,
+            } => {
                 data.push(2);
                 data.extend_from_slice(contract.as_bytes());
                 let method_bytes = method.as_bytes();
@@ -176,7 +193,8 @@ impl Transaction {
                 if pos + method_len as usize > bytes.len() {
                     return None;
                 }
-                let method = String::from_utf8(bytes[pos..pos + method_len as usize].to_vec()).ok()?;
+                let method =
+                    String::from_utf8(bytes[pos..pos + method_len as usize].to_vec()).ok()?;
                 pos += method_len as usize;
                 let args_count = u32::from_le_bytes(bytes[pos..pos + 4].try_into().ok()?);
                 pos += 4;
@@ -190,7 +208,11 @@ impl Transaction {
                     args.push(bytes[pos..pos + arg_len as usize].to_vec());
                     pos += arg_len as usize;
                 }
-                Payload::ContractCall { contract, method, args }
+                Payload::ContractCall {
+                    contract,
+                    method,
+                    args,
+                }
             }
             _ => return None,
         };

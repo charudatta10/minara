@@ -14,8 +14,8 @@ impl Assembler {
                 continue;
             }
 
-            if line.ends_with(':') {
-                let label = line[..line.len() - 1].trim().to_string();
+            if let Some(rest) = line.strip_suffix(':') {
+                let label = rest.trim().to_string();
                 labels.insert(label, instructions.len());
                 continue;
             }
@@ -27,7 +27,8 @@ impl Assembler {
         for inst in &mut instructions {
             for op in &mut inst.operands {
                 if let Operand::Label(name) = op {
-                    let target = labels.get(name)
+                    let target = labels
+                        .get(name)
                         .ok_or_else(|| format!("Unknown label: {}", name))?;
                     *op = Operand::Immediate(*target as i64);
                 }
@@ -73,6 +74,7 @@ impl Assembler {
             "POP" => Opcode::POP,
             "SLOAD" => Opcode::SLOAD,
             "SSTORE" => Opcode::SSTORE,
+            "SDELETE" => Opcode::SDELETE,
             "CALLER" => Opcode::CALLER,
             "ADDRESS" => Opcode::ADDRESS,
             "BALANCE" => Opcode::BALANCE,
@@ -81,6 +83,7 @@ impl Assembler {
             "HASH" => Opcode::HASH,
             "VERIFY" => Opcode::VERIFY,
             "EMIT" => Opcode::EMIT,
+            "MEMCOPY" => Opcode::MEMCOPY,
             "HALT" => Opcode::HALT,
             "REVERT" => Opcode::REVERT,
             _ => return Err(format!("Unknown opcode: {}", opcode_str)),
@@ -104,7 +107,8 @@ impl Assembler {
             }
 
             if part.starts_with('R') || part.starts_with('r') {
-                let num: u8 = part[1..].parse()
+                let num: u8 = part[1..]
+                    .parse()
                     .map_err(|_| format!("Invalid register: {}", part))?;
                 if num >= 16 {
                     return Err(format!("Register out of range: {}", num));
@@ -112,9 +116,9 @@ impl Assembler {
                 operands.push(Operand::Register(num));
             } else if let Ok(val) = part.parse::<i64>() {
                 operands.push(Operand::Immediate(val));
-            } else if part.starts_with("0x") {
-                let val = u64::from_str_radix(&part[2..], 16)
-                    .map_err(|_| format!("Invalid hex: {}", part))?;
+            } else if let Some(hex) = part.strip_prefix("0x") {
+                let val =
+                    u64::from_str_radix(hex, 16).map_err(|_| format!("Invalid hex: {}", part))?;
                 operands.push(Operand::Immediate(val as i64));
             } else {
                 operands.push(Operand::Label(part.to_string()));

@@ -24,7 +24,7 @@ impl Address {
         Some(Address(addr))
     }
 
-    pub fn to_hex(&self) -> String {
+    pub fn to_hex(self) -> String {
         self.0.iter().map(|b| format!("{:02x}", b)).collect()
     }
 
@@ -45,6 +45,13 @@ impl Address {
 
     pub fn zero() -> Self {
         Address([0u8; ADDRESS_SIZE])
+    }
+
+    pub fn from_data(data: &[u8]) -> Self {
+        let hash = Hash::from_data(data);
+        let mut addr = [0u8; ADDRESS_SIZE];
+        addr.copy_from_slice(&hash.0[..ADDRESS_SIZE]);
+        Address(addr)
     }
 }
 

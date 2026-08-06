@@ -1,6 +1,6 @@
 # Minara Chain Specification
 
-This is the canonical consensus specification for Minara (microchain).
+This is the canonical consensus specification for Minara.
 
 Any behavior affecting block hashes, transactions, state transitions, VM execution, or consensus must be documented here.
 
@@ -167,13 +167,27 @@ Every network has a unique `chain_id` (u64) embedded in genesis. Nodes reject me
 
 ### Registers
 
-16 general-purpose 64-bit registers: R0–R15
+32 general-purpose 64-bit registers: R0–R31
+
+Four registers are reserved for the call ABI:
+
+- `R12`: scratch / string-heap pointer (`REG_SP`)
+- `R13`: method selector
+- `R14`: argument count
+- `R15`: return value
+
+The remaining 28 registers (R0–R11, R16–R31) are free for code generation.
 
 ### Memory
 
-- Bounded byte-addressable memory
+- Bounded byte-addressable memory, zero-filled
 - Maximum size: 64 KiB
 - Memory operations: LOAD (read 8 bytes at offset), STORE (write 8 bytes at offset)
+- Reserved layout:
+  - `0x000` – SLOAD scratch area (storage lookup results)
+  - `0x400` – entry arguments (length-prefixed string refs)
+  - `0x2000` – string-heap / scratch base (`REG_SP`)
+  - `0xFFFF` (top) – context strings (addresses) written downward
 
 ### Stack
 
@@ -251,22 +265,37 @@ Operand encoding:
 | JMP | 0x20 | target_imm | Unconditional jump |
 | JZ | 0x21 | cond_reg, target_imm | Jump if zero |
 | JNZ | 0x22 | cond_reg, target_imm | Jump if not zero |
-| CALL | 0x30 | addr_reg, arg1, arg2 | Call contract |
+| CALL | 0x30 | dst_reg, argc_imm, target_imm | Call contract method (args via entry-args table) |
 | RET | 0x31 | — | Return from call |
 | PUSH | 0x40 | value_reg/imm | Push to stack |
 | POP | 0x41 | dst_reg | Pop from stack |
-| SLOAD | 0x50 | dst_reg, key_reg | Load from contract storage |
-| SSTORE | 0x51 | key_reg, value_reg/imm | Store to contract storage |
-| CALLER | 0x60 | dst_reg | Get caller address |
-| ADDRESS | 0x61 | dst_reg | Get contract address |
-| BALANCE | 0x62 | dst_reg, addr_reg | Get account balance |
-| TRANSFER | 0x70 | addr_reg, amount_reg | Transfer native tokens |
+| SLOAD | 0x50 | dst_reg, ref_reg | Load storage value for string-ref key; copy to memory offset 0, dst = len |
+| SSTORE | 0x51 | key_ref, value_ref | Store string-ref value at string-ref key |
+| SDELETE | 0x52 | key_ref | Delete string-ref key from contract storage |
+| CALLER | 0x60 | dst_reg | Get caller address (hex string ref) |
+| ADDRESS | 0x61 | dst_reg | Get contract address (hex string ref) |
+| BALANCE | 0x62 | dst_reg | Get contract balance |
+| TRANSFER | 0x70 | to_reg, amount_imm | Transfer native tokens from caller |
 | CONTRACTCALL | 0x71 | addr_reg, value_reg, gas_reg | Call another contract |
-| HASH | 0x80 | dst_reg, src_reg | BLAKE3 hash of 8 bytes |
+| HASH | 0x80 | dst_reg, off_imm, len_imm | BLAKE3 hash of memory range |
 | VERIFY | 0x81 | dst_reg, key_reg, sig_reg | Ed25519 verify |
-| EMIT | 0x90 | key_reg, value_reg | Emit event/log |
+| EMIT | 0x90 | off_imm, len_imm | Emit event with memory range as payload |
+| MEMCOPY | 0x93 | dst_imm, src_imm, len_imm | Copy memory range |
 | HALT | 0xF0 | — | Stop execution |
 | REVERT | 0xF1 | — | Revert execution |
+
+### String References
+
+Strings are passed as length-prefixed references in memory: `u64 LE length` followed by the
+payload bytes, 8-byte aligned. Instructions that take a "ref" operand read the length and
+payload at the given offset.
+
+### Entry Arguments
+
+On contract entry, arguments are written as length-prefixed string refs starting at offset
+`ENTRY_ARGS_BASE` (1024). Each argument is `len[u64 LE] | payload`, packed consecutively.
+Register `R14` holds the argument count. The method prologue reads each ref and advances its
+scratch pointer past the argument table.
 
 ## 8. Networking Protocol
 

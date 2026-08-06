@@ -42,8 +42,15 @@ impl Account {
 pub struct State {
     accounts: BTreeMap<Address, Account>,
     contract_storage: BTreeMap<Address, BTreeMap<Vec<u8>, Vec<u8>>>,
-    balances_snapshot: BTreeMap<Address, u64>,
-    nonces_snapshot: BTreeMap<Address, u64>,
+    contract_code: BTreeMap<Address, Vec<u8>>,
+    snapshot: Option<StateSnapshot>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct StateSnapshot {
+    accounts: BTreeMap<Address, Account>,
+    contract_storage: BTreeMap<Address, BTreeMap<Vec<u8>, Vec<u8>>>,
+    contract_code: BTreeMap<Address, Vec<u8>>,
 }
 
 impl State {
@@ -56,7 +63,9 @@ impl State {
     }
 
     pub fn get_account_mut(&mut self, address: &Address) -> &mut Account {
-        self.accounts.entry(*address).or_insert_with(|| Account::new(*address))
+        self.accounts
+            .entry(*address)
+            .or_insert_with(|| Account::new(*address))
     }
 
     pub fn set_balance(&mut self, address: &Address, balance: u64) {
@@ -78,9 +87,19 @@ impl State {
     }
 
     pub fn set_code(&mut self, address: &Address, code: &[u8]) {
+        self.contract_code.insert(*address, code.to_vec());
         let code_hash = Hash::from_data(code);
         let account = self.get_account_mut(address);
         account.code_hash = code_hash;
+    }
+
+    pub fn set_code_hash(&mut self, address: &Address, code_hash: Hash) {
+        let account = self.get_account_mut(address);
+        account.code_hash = code_hash;
+    }
+
+    pub fn get_code(&self, address: &Address) -> Option<&Vec<u8>> {
+        self.contract_code.get(address)
     }
 
     pub fn get_code_hash(&self, address: &Address) -> Hash {
@@ -101,6 +120,12 @@ impl State {
         self.contract_storage.get(address)?.get(key)
     }
 
+    pub fn delete_storage(&mut self, address: &Address, key: &[u8]) {
+        if let Some(map) = self.contract_storage.get_mut(address) {
+            map.remove(key);
+        }
+    }
+
     pub fn compute_state_root(&self) -> Hash {
         let mut hasher = blake3::Hasher::new();
         for (addr, account) in &self.accounts {
@@ -114,34 +139,42 @@ impl State {
     }
 
     pub fn snapshot(&mut self) {
-        self.balances_snapshot.clear();
-        self.nonces_snapshot.clear();
-        for (addr, account) in &self.accounts {
-            self.balances_snapshot.insert(*addr, account.balance);
-            self.nonces_snapshot.insert(*addr, account.nonce);
-        }
+        self.snapshot = Some(StateSnapshot {
+            accounts: self.accounts.clone(),
+            contract_storage: self.contract_storage.clone(),
+            contract_code: self.contract_code.clone(),
+        });
     }
 
     pub fn rollback(&mut self) {
-        for (addr, balance) in &self.balances_snapshot {
-            if let Some(account) = self.accounts.get_mut(addr) {
-                account.balance = *balance;
-            }
-        }
-        for (addr, nonce) in &self.nonces_snapshot {
-            if let Some(account) = self.accounts.get_mut(addr) {
-                account.nonce = *nonce;
-            }
+        if let Some(snap) = self.snapshot.take() {
+            self.accounts = snap.accounts;
+            self.contract_storage = snap.contract_storage;
+            self.contract_code = snap.contract_code;
         }
     }
 
     pub fn clear_snapshot(&mut self) {
-        self.balances_snapshot.clear();
-        self.nonces_snapshot.clear();
+        self.snapshot = None;
     }
 
     pub fn accounts(&self) -> &BTreeMap<Address, Account> {
         &self.accounts
+    }
+
+    pub fn contract_storage(&self) -> &BTreeMap<Address, BTreeMap<Vec<u8>, Vec<u8>>> {
+        &self.contract_storage
+    }
+
+    pub fn contract_code(&self) -> &BTreeMap<Address, Vec<u8>> {
+        &self.contract_code
+    }
+
+    pub fn storage_entries(&self, address: &Address) -> Vec<(Vec<u8>, Vec<u8>)> {
+        self.contract_storage
+            .get(address)
+            .map(|map| map.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default()
     }
 }
 

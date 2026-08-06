@@ -6,7 +6,7 @@ const EXPLORER_HTML: &str = r#"<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MicroChain Explorer</title>
+<title>Minara Explorer</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:monospace;background:#0a0a0a;color:#00ff41;padding:20px}
@@ -30,7 +30,7 @@ th{color:#00cc33}
 </head>
 <body>
 <div class="container">
-<h1>MicroChain Explorer</h1>
+<h1>Minara Explorer</h1>
 <div class="card">
 <h2>Chain Status</h2>
 <div id="status">Loading...</div>
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn test_explorer_html() {
-        assert!(EXPLORER_HTML.contains("MicroChain Explorer"));
+        assert!(EXPLORER_HTML.contains("Minara Explorer"));
         assert!(EXPLORER_HTML.contains("loadStatus"));
     }
 }

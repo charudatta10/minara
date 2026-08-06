@@ -10,6 +10,7 @@ pub const GAS_CREATE: u64 = 32000;
 pub const GAS_TRANSFER: u64 = 9000;
 pub const GAS_MEMORY: u64 = 3;
 pub const GAS_LOG: u64 = 375;
+pub const GAS_MEMCOPY: u64 = 24;
 
 pub fn gas_cost(opcode: Opcode) -> u64 {
     match opcode {
@@ -25,19 +26,22 @@ pub fn gas_cost(opcode: Opcode) -> u64 {
         Opcode::RET => 2,
         Opcode::PUSH | Opcode::POP => 2,
         Opcode::SLOAD => GAS_STORAGE_READ,
-        Opcode::SSTORE => GAS_STORAGE_WRITE,
+        Opcode::SSTORE | Opcode::SDELETE => GAS_STORAGE_WRITE,
         Opcode::CALLER | Opcode::ADDRESS | Opcode::BALANCE => 2,
         Opcode::TRANSFER => GAS_TRANSFER,
         Opcode::HASH => GAS_HASH,
         Opcode::VERIFY => GAS_VERIFY,
         Opcode::EMIT => GAS_LOG,
+        Opcode::MEMCOPY => GAS_MEMCOPY,
         Opcode::HALT | Opcode::REVERT => 0,
     }
 }
 
 pub fn memory_gas_cost(bytes: usize) -> u64 {
-    let words = (bytes + 31) / 32;
-    (words as u64).saturating_mul(3).saturating_add((words as u64).saturating_mul(words as u64) / 512)
+    let words = bytes.div_ceil(32);
+    (words as u64)
+        .saturating_mul(3)
+        .saturating_add((words as u64).saturating_mul(words as u64) / 512)
 }
 
 #[cfg(test)]
@@ -53,6 +57,7 @@ mod tests {
         assert_eq!(gas_cost(Opcode::HASH), 30);
         assert_eq!(gas_cost(Opcode::CALL), 4000);
         assert_eq!(gas_cost(Opcode::TRANSFER), 9000);
+        assert_eq!(gas_cost(Opcode::MEMCOPY), 24);
     }
 
     #[test]

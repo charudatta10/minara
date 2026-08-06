@@ -25,7 +25,11 @@ impl<'de> Deserialize<'de> for Signature {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let bytes = Vec::<u8>::deserialize(deserializer)?;
         if bytes.len() != SIGNATURE_SIZE {
-            return Err(serde::de::Error::custom(format!("Expected {} bytes, got {}", SIGNATURE_SIZE, bytes.len())));
+            return Err(serde::de::Error::custom(format!(
+                "Expected {} bytes, got {}",
+                SIGNATURE_SIZE,
+                bytes.len()
+            )));
         }
         let mut arr = [0u8; SIGNATURE_SIZE];
         arr.copy_from_slice(&bytes);
@@ -48,7 +52,7 @@ impl PublicKey {
         &self.0
     }
 
-    pub fn to_hex(&self) -> String {
+    pub fn to_hex(self) -> String {
         self.0.iter().map(|b| format!("{:02x}", b)).collect()
     }
 
@@ -63,7 +67,7 @@ impl PublicKey {
         Some(PublicKey(bytes))
     }
 
-    fn to_verifying_key(&self) -> Option<VerifyingKey> {
+    fn to_verifying_key(self) -> Option<VerifyingKey> {
         VerifyingKey::from_bytes(&self.0).ok()
     }
 }
@@ -134,7 +138,7 @@ impl Signature {
         Signature(*bytes)
     }
 
-    pub fn to_hex(&self) -> String {
+    pub fn to_hex(self) -> String {
         self.0.iter().map(|b| format!("{:02x}", b)).collect()
     }
 

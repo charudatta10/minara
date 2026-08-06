@@ -9,7 +9,7 @@ use crate::crypto::Address;
 use crate::network::gossip::gossip_block;
 use std::collections::HashMap;
 use std::io::{BufReader, BufWriter, Write};
-use std::net::{TcpListener, TcpStream, SocketAddr, ToSocketAddrs};
+use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,6 +19,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 const RPC_PORT: u16 = 7334;
 const P2P_PORT: u16 = 7333;
+const EXPLORER_PORT: u16 = 7335;
 
 pub struct Network {
     peers: Arc<Mutex<HashMap<Address, PeerInfo>>>,
@@ -65,7 +66,7 @@ impl Network {
         });
 
         let explorer_handle = std::thread::spawn(|| {
-            if let Err(e) = crate::explorer::start_explorer_server(7334) {
+            if let Err(e) = crate::explorer::start_explorer_server(EXPLORER_PORT) {
                 eprintln!("Explorer server error: {}", e);
             }
         });
@@ -148,18 +149,15 @@ impl Network {
         let read_stream = stream.try_clone().unwrap();
         let mut writer = BufWriter::new(stream);
 
-        loop {
-            match protocol::read_message(&mut BufReader::new(read_stream.try_clone().unwrap())) {
-                Ok(msg) => {
-                    let response = Self::process_message(msg, &network);
-                    if let Some(resp) = response {
-                        if protocol::write_message(&mut writer, &resp).is_err() {
-                            break;
-                        }
-                        writer.flush().ok();
-                    }
+        while let Ok(msg) =
+            protocol::read_message(&mut BufReader::new(read_stream.try_clone().unwrap()))
+        {
+            let response = Self::process_message(msg, &network);
+            if let Some(resp) = response {
+                if protocol::write_message(&mut writer, &resp).is_err() {
+                    break;
                 }
-                Err(_) => break,
+                writer.flush().ok();
             }
         }
 
@@ -201,9 +199,7 @@ impl Network {
                 }
                 None
             }
-            protocol::Message::Block(_block) => {
-                None
-            }
+            protocol::Message::Block(_block) => None,
             _ => None,
         }
     }
@@ -268,8 +264,7 @@ pub fn start_node(
 
     let secret = if key_file.exists() {
         let key_hex = std::fs::read_to_string(&key_file)?;
-        SecretKey::from_hex(key_hex.trim())
-            .ok_or("Invalid validator key")?
+        SecretKey::from_hex(key_hex.trim()).ok_or("Invalid validator key")?
     } else {
         let secret = SecretKey::generate();
         std::fs::write(&key_file, secret.to_hex())?;
@@ -280,7 +275,7 @@ pub fn start_node(
     println!("Starting node...");
     println!("P2P port: {}", P2P_PORT);
     println!("RPC port: {}", RPC_PORT);
-    println!("Explorer: http://127.0.0.1:{}/", RPC_PORT);
+    println!("Explorer: http://127.0.0.1:{}/", EXPLORER_PORT);
 
     network.start(bootstrap_peer)
 }

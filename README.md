@@ -24,9 +24,9 @@ Grab the latest binary from [Releases](https://github.com/chaito10/minara/releas
 
 | Platform | Binary |
 |----------|--------|
-| Linux x86_64 | `microchain-x86_64-unknown-linux-gnu` |
-| macOS x86_64 | `microchain-x86_64-apple-darwin` |
-| Windows x86_64 | `microchain-x86_64-pc-windows-msvc.exe` |
+| Linux x86_64 | `minara-x86_64-unknown-linux-gnu` |
+| macOS x86_64 | `minara-x86_64-apple-darwin` |
+| Windows x86_64 | `minara-x86_64-pc-windows-msvc.exe` |
 
 ### Build from Source
 
@@ -36,51 +36,51 @@ cd minara
 cargo build --release
 ```
 
-The binary will be at `target/release/microchain` (or `microchain.exe` on Windows).
+The binary will be at `target/release/minara` (or `minara.exe` on Windows).
 
 ### Initialize and Run
 
 ```bash
 # Initialize a new chain
-./microchain init
+./minara init
 
 # Start as a validator node
-./microchain node --validator
+./minara node --validator
 
 # Or start and connect to a peer
-./microchain node --peer <address>
+./minara node --peer <address>
 ```
 
 ### Wallet
 
 ```bash
 # Create a new wallet
-./microchain wallet new
+./minara wallet new
 
 # List wallets
-./microchain wallet list
+./minara wallet list
 
 # Check balance
-./microchain wallet balance <address>
+./minara wallet balance <address>
 
 # Send tokens
-./microchain send <to_address> <amount>
+./minara send <to_address> <amount>
 ```
 
 ### Smart Contracts
 
 ```bash
 # Assemble from text
-./microchain contract assemble counter.asm
+./minara contract assemble counter.asm
 
 # Disassemble binary
-./microchain contract disassemble counter.bin
+./minara contract disassemble counter.bin
 
 # Deploy
-./microchain contract deploy counter.bin
+./minara contract deploy counter.bin
 
 # Call a contract method
-./microchain contract call <contract_address> <method> [args]
+./minara contract call <contract_address> <method> [args]
 ```
 
 ### Block Explorer
@@ -94,24 +94,24 @@ http://127.0.0.1:7334/
 ## CLI Commands
 
 ```
-microchain init                              Initialize a new blockchain
-microchain node [--validator] [--peer ADDR]  Start the node
-microchain status                            Show chain status
+minara init                              Initialize a new blockchain
+minara node [--validator] [--peer ADDR]  Start the node
+minara status                            Show chain status
 
-microchain wallet new                        Create a wallet
-microchain wallet list                       List wallets
-microchain wallet balance <address>          Show balance
+minara wallet new                        Create a wallet
+minara wallet list                       List wallets
+minara wallet balance <address>          Show balance
 
-microchain send <to> <amount>                Send tokens
-microchain block [height]                    Show block details
-microchain tx <hash>                         Show transaction details
+minara send <to> <amount>                Send tokens
+minara block [height]                    Show block details
+minara tx <hash>                         Show transaction details
 
-microchain contract assemble <file.asm>      Assemble contract
-microchain contract disassemble <file.bin>   Disassemble contract
-microchain contract deploy <file.bin>        Deploy contract
-microchain contract call <addr> <method>     Call contract
+minara contract assemble <file.asm>      Assemble contract
+minara contract disassemble <file.bin>   Disassemble contract
+minara contract deploy <file.bin>        Deploy contract
+minara contract call <addr> <method>     Call contract
 
-microchain peers                             List connected peers
+minara peers                             List connected peers
 ```
 
 ## Architecture

@@ -37,8 +37,15 @@ impl std::fmt::Display for ValidationError {
             ValidationError::InvalidNonce { expected, got } => {
                 write!(f, "Invalid nonce: expected {}, got {}", expected, got)
             }
-            ValidationError::InsufficientBalance { required, available } => {
-                write!(f, "Insufficient balance: required {}, available {}", required, available)
+            ValidationError::InsufficientBalance {
+                required,
+                available,
+            } => {
+                write!(
+                    f,
+                    "Insufficient balance: required {}, available {}",
+                    required, available
+                )
             }
             ValidationError::GasLimitExceeded => write!(f, "Gas limit exceeded"),
             ValidationError::GasPriceZero => write!(f, "Gas price must be > 0"),
@@ -52,8 +59,12 @@ impl std::fmt::Display for ValidationError {
             ValidationError::InvalidPreviousHash => write!(f, "Invalid previous hash"),
             ValidationError::InvalidValidator => write!(f, "Invalid validator"),
             ValidationError::TransactionTooLarge => write!(f, "Transaction too large"),
-            ValidationError::InvalidTransactionSignature => write!(f, "Invalid transaction signature"),
-            ValidationError::ContractDeployTooLarge => write!(f, "Contract deploy bytecode too large"),
+            ValidationError::InvalidTransactionSignature => {
+                write!(f, "Invalid transaction signature")
+            }
+            ValidationError::ContractDeployTooLarge => {
+                write!(f, "Contract deploy bytecode too large")
+            }
         }
     }
 }
@@ -120,10 +131,7 @@ pub fn validate_transaction(
         }
     }
 
-    if !tx.signature.verify(
-        &tx.pubkey,
-        &tx.signing_data(),
-    ) {
+    if !tx.signature.verify(&tx.pubkey, &tx.signing_data()) {
         return Err(ValidationError::InvalidTransactionSignature);
     }
 

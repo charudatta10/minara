@@ -5,7 +5,7 @@ Minara is a single-binary blockchain implementing proof-of-authority consensus, 
 ## Crate Structure
 
 ```
-microchain (binary crate)
+minara (binary crate)
 ├── crypto
 │   ├── hashing.rs      — BLAKE3-based Hash type, hex encoding
 │   ├── signatures.rs   — Ed25519 SecretKey, PublicKey, Signature wrappers

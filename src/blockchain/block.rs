@@ -61,11 +61,7 @@ impl Block {
         block
     }
 
-    pub fn genesis(
-        validator: Address,
-        secret: &SecretKey,
-        genesis_timestamp: u64,
-    ) -> Self {
+    pub fn genesis(validator: Address, secret: &SecretKey, genesis_timestamp: u64) -> Self {
         Block::new(
             0,
             Hash::zero(),
@@ -207,7 +203,15 @@ mod tests {
     fn make_test_block(height: u64, prev_hash: Hash) -> Block {
         let secret = SecretKey::generate();
         let validator = Address::from_public_key(&secret.public_key());
-        Block::new(height, prev_hash, Hash::zero(), Vec::new(), 1000, validator, &secret)
+        Block::new(
+            height,
+            prev_hash,
+            Hash::zero(),
+            Vec::new(),
+            1000,
+            validator,
+            &secret,
+        )
     }
 
     #[test]
@@ -281,7 +285,7 @@ mod tests {
             },
             &secret,
         );
-        let root1 = compute_transaction_root(&[tx.clone()]);
+        let root1 = compute_transaction_root(std::slice::from_ref(&tx));
         let root2 = compute_transaction_root(&[tx]);
         assert_eq!(root1, root2);
     }

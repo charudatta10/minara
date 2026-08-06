@@ -14,7 +14,12 @@ impl<'a> HostContext<'a> {
         }
     }
 
-    pub fn sload(&mut self, address: &Address, key: &[u8], default: impl FnOnce(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    pub fn sload(
+        &mut self,
+        address: &Address,
+        key: &[u8],
+        default: impl FnOnce(&[u8]) -> Vec<u8>,
+    ) -> Vec<u8> {
         match self.state.get_storage(address, key) {
             Some(val) => val.clone(),
             None => {
@@ -27,6 +32,10 @@ impl<'a> HostContext<'a> {
 
     pub fn sstore(&mut self, address: &Address, key: &[u8], value: Vec<u8>) {
         self.state.set_storage(address, key, value);
+    }
+
+    pub fn sdelete(&mut self, address: &Address, key: &[u8]) {
+        self.state.delete_storage(address, key);
     }
 
     pub fn balance(&self, address: &Address) -> u64 {

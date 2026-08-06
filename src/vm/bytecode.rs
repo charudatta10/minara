@@ -1,5 +1,6 @@
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::upper_case_acronyms)]
 pub enum Opcode {
     NOP = 0x00,
     MOV = 0x01,
@@ -31,6 +32,7 @@ pub enum Opcode {
     POP = 0x41,
     SLOAD = 0x50,
     SSTORE = 0x51,
+    SDELETE = 0x52,
     CALLER = 0x60,
     ADDRESS = 0x61,
     BALANCE = 0x62,
@@ -39,6 +41,7 @@ pub enum Opcode {
     HASH = 0x80,
     VERIFY = 0x81,
     EMIT = 0x90,
+    MEMCOPY = 0x93,
     HALT = 0xF0,
     REVERT = 0xF1,
 }
@@ -76,6 +79,7 @@ impl Opcode {
             0x41 => Some(Opcode::POP),
             0x50 => Some(Opcode::SLOAD),
             0x51 => Some(Opcode::SSTORE),
+            0x52 => Some(Opcode::SDELETE),
             0x60 => Some(Opcode::CALLER),
             0x61 => Some(Opcode::ADDRESS),
             0x62 => Some(Opcode::BALANCE),
@@ -84,6 +88,7 @@ impl Opcode {
             0x80 => Some(Opcode::HASH),
             0x81 => Some(Opcode::VERIFY),
             0x90 => Some(Opcode::EMIT),
+            0x93 => Some(Opcode::MEMCOPY),
             0xF0 => Some(Opcode::HALT),
             0xF1 => Some(Opcode::REVERT),
             _ => None,
@@ -176,13 +181,18 @@ impl BytecodeParser {
             Opcode::JMP => 1,
             Opcode::JZ | Opcode::JNZ => 2,
             Opcode::PUSH | Opcode::POP => 1,
-            Opcode::SLOAD | Opcode::SSTORE => 2,
-            Opcode::HASH | Opcode::VERIFY | Opcode::EMIT => 2,
+            Opcode::SLOAD => 2,
+            Opcode::SSTORE => 2,
+            Opcode::SDELETE => 1,
+            Opcode::HASH => 3,
+            Opcode::VERIFY | Opcode::EMIT => 2,
+            Opcode::MEMCOPY => 3,
             Opcode::MOV | Opcode::LOAD | Opcode::STORE => 2,
             Opcode::ADD | Opcode::SUB | Opcode::MUL | Opcode::DIV | Opcode::MOD => 3,
             Opcode::AND | Opcode::OR | Opcode::XOR | Opcode::NOT | Opcode::SHL | Opcode::SHR => 3,
             Opcode::EQ | Opcode::NE | Opcode::LT | Opcode::LE | Opcode::GT | Opcode::GE => 3,
-            Opcode::CALL | Opcode::CONTRACTCALL | Opcode::TRANSFER => 3,
+            Opcode::CALL | Opcode::CONTRACTCALL => 3,
+            Opcode::TRANSFER => 3,
         }
     }
 }
@@ -223,12 +233,18 @@ mod tests {
     #[test]
     fn test_encode_decode_roundtrip() {
         let instructions = vec![
-            Instruction { opcode: Opcode::NOP, operands: vec![] },
+            Instruction {
+                opcode: Opcode::NOP,
+                operands: vec![],
+            },
             Instruction {
                 opcode: Opcode::MOV,
                 operands: vec![Operand::Register(0), Operand::Immediate(42)],
             },
-            Instruction { opcode: Opcode::HALT, operands: vec![] },
+            Instruction {
+                opcode: Opcode::HALT,
+                operands: vec![],
+            },
         ];
 
         let encoded = BytecodeParser::encode(&instructions);
@@ -246,12 +262,14 @@ mod tests {
 
     #[test]
     fn test_encode_decode_register_operands() {
-        let instructions = vec![
-            Instruction {
-                opcode: Opcode::ADD,
-                operands: vec![Operand::Register(0), Operand::Register(1), Operand::Register(2)],
-            },
-        ];
+        let instructions = vec![Instruction {
+            opcode: Opcode::ADD,
+            operands: vec![
+                Operand::Register(0),
+                Operand::Register(1),
+                Operand::Register(2),
+            ],
+        }];
 
         let encoded = BytecodeParser::encode(&instructions);
         let decoded = BytecodeParser::decode(&encoded).unwrap();
@@ -266,8 +284,14 @@ mod tests {
     #[test]
     fn test_disassemble() {
         let instructions = vec![
-            Instruction { opcode: Opcode::NOP, operands: vec![] },
-            Instruction { opcode: Opcode::HALT, operands: vec![] },
+            Instruction {
+                opcode: Opcode::NOP,
+                operands: vec![],
+            },
+            Instruction {
+                opcode: Opcode::HALT,
+                operands: vec![],
+            },
         ];
         let bytecode = BytecodeParser::encode(&instructions);
         let result = disassemble(&bytecode).unwrap();

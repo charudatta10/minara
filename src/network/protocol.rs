@@ -21,13 +21,23 @@ enum MessageType {
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    Hello { chain_id: u64, height: u64, version: u32 },
+    Hello {
+        chain_id: u64,
+        height: u64,
+        version: u32,
+    },
     Ping,
     Pong,
-    Status { chain_id: u64, height: u64 },
+    Status {
+        chain_id: u64,
+        height: u64,
+    },
     GetBlock(u64),
     Block(Block),
-    GetHeaders { start: u64, count: u32 },
+    GetHeaders {
+        start: u64,
+        count: u32,
+    },
     Headers(Vec<Block>),
     Tx(Transaction),
     Peers(Vec<std::net::SocketAddr>),
@@ -47,7 +57,10 @@ pub fn read_message<R: Read>(reader: &mut R) -> io::Result<Message> {
     reader.read_exact(&mut len_bytes)?;
     let len = u32::from_le_bytes(len_bytes) as usize;
     if len > MAX_MESSAGE_SIZE {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "Message too large"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Message too large",
+        ));
     }
     let mut payload = vec![0u8; len];
     reader.read_exact(&mut payload)?;
@@ -57,14 +70,22 @@ pub fn read_message<R: Read>(reader: &mut R) -> io::Result<Message> {
 fn serialize_message(msg: &Message) -> io::Result<Vec<u8>> {
     let mut buf = Vec::new();
     match msg {
-        Message::Hello { chain_id, height, version } => {
+        Message::Hello {
+            chain_id,
+            height,
+            version,
+        } => {
             buf.push(MessageType::Hello as u8);
             buf.extend_from_slice(&chain_id.to_le_bytes());
             buf.extend_from_slice(&height.to_le_bytes());
             buf.extend_from_slice(&version.to_le_bytes());
         }
-        Message::Ping => { buf.push(MessageType::Ping as u8); }
-        Message::Pong => { buf.push(MessageType::Pong as u8); }
+        Message::Ping => {
+            buf.push(MessageType::Ping as u8);
+        }
+        Message::Pong => {
+            buf.push(MessageType::Pong as u8);
+        }
         Message::Status { chain_id, height } => {
             buf.push(MessageType::Status as u8);
             buf.extend_from_slice(&chain_id.to_le_bytes());
@@ -143,36 +164,68 @@ fn deserialize_message(payload: &[u8]) -> io::Result<Message> {
         }
         0x10 => {
             if data.len() < 8 {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid GetBlock"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Invalid GetBlock",
+                ));
             }
-            Ok(Message::GetBlock(u64::from_le_bytes(data[0..8].try_into().unwrap())))
+            Ok(Message::GetBlock(u64::from_le_bytes(
+                data[0..8].try_into().unwrap(),
+            )))
         }
         0x11 => {
-            if data.len() < 4 { return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Block")); }
+            if data.len() < 4 {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Block"));
+            }
             let len = u32::from_le_bytes(data[0..4].try_into().unwrap()) as usize;
-            if data.len() < 4 + len { return Err(io::Error::new(io::ErrorKind::InvalidData, "Block truncated")); }
-            let block = Block::from_canonical_bytes(&data[4..4+len])
+            if data.len() < 4 + len {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Block truncated",
+                ));
+            }
+            let block = Block::from_canonical_bytes(&data[4..4 + len])
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid block data"))?;
             Ok(Message::Block(block))
         }
         0x12 => {
-            if data.len() < 12 { return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid GetHeaders")); }
+            if data.len() < 12 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Invalid GetHeaders",
+                ));
+            }
             Ok(Message::GetHeaders {
                 start: u64::from_le_bytes(data[0..8].try_into().unwrap()),
                 count: u32::from_le_bytes(data[8..12].try_into().unwrap()),
             })
         }
         0x13 => {
-            if data.len() < 4 { return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Headers")); }
+            if data.len() < 4 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Invalid Headers",
+                ));
+            }
             let count = u32::from_le_bytes(data[0..4].try_into().unwrap()) as usize;
             let mut blocks = Vec::new();
             let mut pos = 4;
             for _ in 0..count {
-                if pos+4 > data.len() { return Err(io::Error::new(io::ErrorKind::InvalidData, "Headers truncated")); }
-                let len = u32::from_le_bytes(data[pos..pos+4].try_into().unwrap()) as usize;
+                if pos + 4 > data.len() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Headers truncated",
+                    ));
+                }
+                let len = u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap()) as usize;
                 pos += 4;
-                if pos+len > data.len() { return Err(io::Error::new(io::ErrorKind::InvalidData, "Header truncated")); }
-                let b = Block::from_canonical_bytes(&data[pos..pos+len])
+                if pos + len > data.len() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Header truncated",
+                    ));
+                }
+                let b = Block::from_canonical_bytes(&data[pos..pos + len])
                     .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid header"))?;
                 pos += len;
                 blocks.push(b);
@@ -180,30 +233,51 @@ fn deserialize_message(payload: &[u8]) -> io::Result<Message> {
             Ok(Message::Headers(blocks))
         }
         0x20 => {
-            if data.len() < 4 { return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Tx")); }
+            if data.len() < 4 {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Tx"));
+            }
             let len = u32::from_le_bytes(data[0..4].try_into().unwrap()) as usize;
-            if data.len() < 4+len { return Err(io::Error::new(io::ErrorKind::InvalidData, "Tx truncated")); }
-            let tx = Transaction::from_canonical_bytes(&data[4..4+len])
+            if data.len() < 4 + len {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "Tx truncated"));
+            }
+            let tx = Transaction::from_canonical_bytes(&data[4..4 + len])
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid tx data"))?;
             Ok(Message::Tx(tx))
         }
         0x30 => {
-            if data.len() < 4 { return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Peers")); }
+            if data.len() < 4 {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Peers"));
+            }
             let count = u32::from_le_bytes(data[0..4].try_into().unwrap()) as usize;
             let mut peers = Vec::new();
             let mut pos = 4;
             for _ in 0..count {
-                if pos+4 > data.len() { return Err(io::Error::new(io::ErrorKind::InvalidData, "Peers truncated")); }
-                let al = u32::from_le_bytes(data[pos..pos+4].try_into().unwrap()) as usize;
+                if pos + 4 > data.len() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Peers truncated",
+                    ));
+                }
+                let al = u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap()) as usize;
                 pos += 4;
-                if pos+al > data.len() { return Err(io::Error::new(io::ErrorKind::InvalidData, "Peer addr truncated")); }
-                let s = String::from_utf8_lossy(&data[pos..pos+al]);
+                if pos + al > data.len() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Peer addr truncated",
+                    ));
+                }
+                let s = String::from_utf8_lossy(&data[pos..pos + al]);
                 pos += al;
-                if let Ok(a) = s.parse() { peers.push(a); }
+                if let Ok(a) = s.parse() {
+                    peers.push(a);
+                }
             }
             Ok(Message::Peers(peers))
         }
-        _ => Err(io::Error::new(io::ErrorKind::InvalidData, format!("Unknown msg type: {:#04x}", msg_type))),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("Unknown msg type: {:#04x}", msg_type),
+        )),
     }
 }
 
@@ -222,21 +296,35 @@ mod tests {
 
     #[test]
     fn test_hello_roundtrip() {
-        let msg = Message::Hello { chain_id: 1, height: 100, version: PROTOCOL_VERSION };
+        let msg = Message::Hello {
+            chain_id: 1,
+            height: 100,
+            version: PROTOCOL_VERSION,
+        };
         let mut buf = Vec::new();
         write_message(&mut buf, &msg).unwrap();
         let mut cursor = io::Cursor::new(&buf);
         let decoded = read_message(&mut cursor).unwrap();
-        if let Message::Hello { chain_id, height, version } = decoded {
+        if let Message::Hello {
+            chain_id,
+            height,
+            version,
+        } = decoded
+        {
             assert_eq!(chain_id, 1);
             assert_eq!(height, 100);
             assert_eq!(version, PROTOCOL_VERSION);
-        } else { panic!("Wrong type"); }
+        } else {
+            panic!("Wrong type");
+        }
     }
 
     #[test]
     fn test_status_roundtrip() {
-        let msg = Message::Status { chain_id: 42, height: 999 };
+        let msg = Message::Status {
+            chain_id: 42,
+            height: 999,
+        };
         let mut buf = Vec::new();
         write_message(&mut buf, &msg).unwrap();
         let mut cursor = io::Cursor::new(&buf);
@@ -244,7 +332,9 @@ mod tests {
         if let Message::Status { chain_id, height } = decoded {
             assert_eq!(chain_id, 42);
             assert_eq!(height, 999);
-        } else { panic!("Wrong type"); }
+        } else {
+            panic!("Wrong type");
+        }
     }
 
     #[test]

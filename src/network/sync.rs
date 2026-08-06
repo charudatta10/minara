@@ -1,8 +1,8 @@
-use crate::blockchain::chain::Chain;
 use crate::blockchain::block::Block;
+use crate::blockchain::chain::Chain;
 use crate::network::protocol;
-use std::net::SocketAddr;
 use std::io::{BufReader, BufWriter, Write};
+use std::net::SocketAddr;
 
 pub fn sync_with_peer(
     chain: &mut Chain,
@@ -34,14 +34,13 @@ pub fn sync_with_peer(
         for h in (our_height + 1)..=peer_height {
             protocol::write_message(&mut writer, &protocol::Message::GetBlock(h))?;
             writer.flush()?;
-            match protocol::read_message(&mut reader)? {
-                protocol::Message::Block(block) => {
-                    if block.header.height == h {
-                        let secret = crate::crypto::signatures::SecretKey::generate();
-                        chain.produce_block(block.transactions.clone(), &secret).ok();
-                    }
+            if let protocol::Message::Block(block) = protocol::read_message(&mut reader)? {
+                if block.header.height == h {
+                    let secret = crate::crypto::signatures::SecretKey::generate();
+                    chain
+                        .produce_block(block.transactions.clone(), &secret)
+                        .ok();
                 }
-                _ => {}
             }
         }
     }
@@ -72,6 +71,5 @@ pub fn request_headers(
 #[cfg(test)]
 mod tests {
     #[test]
-    fn test_sync_placeholder() {
-    }
+    fn test_sync_placeholder() {}
 }

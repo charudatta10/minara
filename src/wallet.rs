@@ -73,8 +73,7 @@ pub fn list_wallets() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub fn show_balance(address: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let addr = Address::from_hex(address)
-        .ok_or("Invalid address")?;
+    let addr = Address::from_hex(address).ok_or("Invalid address")?;
     let chain = Chain::open()?;
     let balance = chain.state.get_balance(&addr);
     println!("Balance of {}: {} tokens", address, balance);
@@ -82,15 +81,14 @@ pub fn show_balance(address: &str) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub fn send(to: &str, amount: u64) -> Result<(), Box<dyn std::error::Error>> {
-    let to_addr = Address::from_hex(to)
-        .ok_or("Invalid recipient address")?;
+    let to_addr = Address::from_hex(to).ok_or("Invalid recipient address")?;
 
     let wallets = load_wallets();
-    let wallet = wallets.first()
-        .ok_or("No wallets found. Create one first with 'microchain wallet new'")?;
+    let wallet = wallets
+        .first()
+        .ok_or("No wallets found. Create one first with 'minara wallet new'")?;
 
-    let secret = SecretKey::from_hex(&wallet.secret_key)
-        .ok_or("Invalid wallet key")?;
+    let secret = SecretKey::from_hex(&wallet.secret_key).ok_or("Invalid wallet key")?;
 
     let from_addr = Address::from_public_key(&secret.public_key());
     let mut chain = Chain::open()?;
@@ -101,7 +99,10 @@ pub fn send(to: &str, amount: u64) -> Result<(), Box<dyn std::error::Error>> {
         nonce,
         21000,
         1,
-        Payload::Transfer { to: to_addr, amount },
+        Payload::Transfer {
+            to: to_addr,
+            amount,
+        },
         &secret,
     );
 
@@ -122,8 +123,7 @@ pub fn get_default_wallet_secret() -> Result<SecretKey, Box<dyn std::error::Erro
     let key_file = chain::data_dir().join("validator.key");
     if key_file.exists() {
         let key_hex = std::fs::read_to_string(&key_file)?;
-        SecretKey::from_hex(key_hex.trim())
-            .ok_or("Invalid validator key".into())
+        SecretKey::from_hex(key_hex.trim()).ok_or("Invalid validator key".into())
     } else {
         Err("No validator key found".into())
     }

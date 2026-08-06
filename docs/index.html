@@ -165,19 +165,19 @@ footer{text-align:center;padding:30px 20px;border-top:1px solid var(--border);co
         <div class="step-content">Download the binary for your platform using the button above, or build from source:<br><code>cargo build --release</code></div>
       </div>
       <div class="install-step">
-        <div class="step-content">Initialize the blockchain:<br><code>./microchain init</code></div>
+        <div class="step-content">Initialize the blockchain:<br><code>./minara init</code></div>
       </div>
       <div class="install-step">
-        <div class="step-content">Start the node:<br><code>./microchain node --validator</code></div>
+        <div class="step-content">Start the node:<br><code>./minara node --validator</code></div>
       </div>
       <div class="install-step">
-        <div class="step-content">Create a wallet:<br><code>./microchain wallet new</code></div>
+        <div class="step-content">Create a wallet:<br><code>./minara wallet new</code></div>
       </div>
       <div class="install-step">
-        <div class="step-content">Send tokens:<br><code>./microchain send &lt;address&gt; 100</code></div>
+        <div class="step-content">Send tokens:<br><code>./minara send &lt;address&gt; 100</code></div>
       </div>
       <div class="install-step">
-        <div class="step-content">Deploy a contract:<br><code>./microchain contract deploy counter.bin</code></div>
+        <div class="step-content">Deploy a contract:<br><code>./minara contract deploy counter.bin</code></div>
       </div>
     </div>
   </div>
@@ -241,10 +241,10 @@ function detectOS() {
 
 const BASE = 'https://github.com/' + REPO + '/releases/latest/download';
 const DOWNLOADS = {
-  linux:   { label: 'Linux x86_64',     file: 'microchain-x86_64-unknown-linux-gnu' },
-  macos:   { label: 'macOS x86_64',     file: 'microchain-x86_64-apple-darwin' },
-  msvc:    { label: 'Windows (MSVC)',    file: 'microchain-x86_64-pc-windows-msvc.exe' },
-  gnu:     { label: 'Windows (GNU)',     file: 'microchain-x86_64-pc-windows-gnu.exe' }
+  linux:   { label: 'Linux x86_64',     file: 'minara-x86_64-unknown-linux-gnu' },
+  macos:   { label: 'macOS x86_64',     file: 'minara-x86_64-apple-darwin' },
+  msvc:    { label: 'Windows (MSVC)',    file: 'minara-x86_64-pc-windows-msvc.exe' },
+  gnu:     { label: 'Windows (GNU)',     file: 'minara-x86_64-pc-windows-gnu.exe' }
 };
 
 function getDownloadUrl() {

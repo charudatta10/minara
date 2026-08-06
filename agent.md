@@ -39,7 +39,7 @@ strip = true
 Implement:
 
 ```text
-microchain
+minara
 ├── blockchain
 │   ├── block
 │   ├── transaction
@@ -334,10 +334,10 @@ Contracts are TinyVM bytecode stored on-chain.
 Implement:
 
 ```text
-microchain contract assemble contract.asm
-microchain contract disassemble contract.bin
-microchain contract deploy contract.bin
-microchain contract call ADDRESS METHOD ARGS
+minara contract assemble contract.asm
+minara contract disassemble contract.bin
+minara contract deploy contract.bin
+minara contract call ADDRESS METHOD ARGS
 ```
 
 Create a tiny assembly language.
@@ -397,10 +397,10 @@ Include wallet functionality inside the binary.
 Commands:
 
 ```text
-microchain wallet new
-microchain wallet list
-microchain wallet balance ADDRESS
-microchain send TO AMOUNT
+minara wallet new
+minara wallet list
+minara wallet balance ADDRESS
+minara send TO AMOUNT
 ```
 
 Private keys must never be logged.
@@ -457,30 +457,30 @@ Keep the complete explorer extremely small.
 One binary must expose:
 
 ```text
-microchain init
-microchain node
-microchain status
+minara init
+minara node
+minara status
 
-microchain wallet new
-microchain wallet balance
+minara wallet new
+minara wallet balance
 
-microchain send
+minara send
 
-microchain block
-microchain tx
+minara block
+minara tx
 
-microchain contract assemble
-microchain contract disassemble
-microchain contract deploy
-microchain contract call
+minara contract assemble
+minara contract disassemble
+minara contract deploy
+minara contract call
 
-microchain peers
+minara peers
 ```
 
 Running:
 
 ```text
-microchain node
+minara node
 ```
 
 starts blockchain processing, networking, RPC and the explorer.
@@ -660,28 +660,28 @@ Never knowingly proceed with failing tests.
 The project is complete only when I can open two terminals and run approximately:
 
 ```text
-microchain init
-microchain node --validator
+minara init
+minara node --validator
 ```
 
 and on another machine:
 
 ```text
-microchain node --peer <node1>
+minara node --peer <node1>
 ```
 
 Then:
 
 ```text
-microchain wallet new
+minara wallet new
 
-microchain send <address> 100
+minara send <address> 100
 
-microchain contract assemble counter.asm
+minara contract assemble counter.asm
 
-microchain contract deploy counter.bin
+minara contract deploy counter.bin
 
-microchain contract call <address> increment
+minara contract call <address> increment
 ```
 
 Both nodes must independently arrive at exactly the same:
