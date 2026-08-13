@@ -4,5 +4,3 @@ Cargo.lock
 *.exe
 *.pdb
 web/node_modules/
-wasm/node_modules/
-wasm/target/

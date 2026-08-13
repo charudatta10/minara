@@ -176,7 +176,7 @@ impl ChainStorage for WasmStorage {
             "SELECT block_data FROM blocks WHERE height = ?1",
             &[Param::U(height)],
         )?;
-        let bytes = cell_bytes(rows.first());
+        let bytes = rows.first().and_then(|r| cell_bytes(r.get(0)));
         match bytes {
             Some(bytes) => Block::from_canonical_bytes(&bytes)
                 .map(Some)
@@ -196,7 +196,7 @@ impl ChainStorage for WasmStorage {
             "SELECT tx_data FROM transactions WHERE tx_hash = ?1",
             &[Param::B(hash.as_bytes())],
         )?;
-        let bytes = cell_bytes(rows.first());
+        let bytes = rows.first().and_then(|r| cell_bytes(r.get(0)));
         match bytes {
             Some(bytes) => Transaction::from_canonical_bytes(&bytes)
                 .map(Some)

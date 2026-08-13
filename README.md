@@ -15,7 +15,7 @@ Minara is a minimal, self-contained blockchain implementing:
 - **Embedded block explorer** served from the node
 - **Wallet** and **CLI** for all operations
 - **JSON-RPC** API with CORS
-- **Client-only web wallet** — keys and signing happen entirely in the browser
+- **Client-only web app** — a full Node + Wallet + Explorer UI that runs in the browser; it can boot a real Minara node compiled to wasm (SQLite included) or talk to a remote RPC node, with keys and signing entirely in the browser
 
 One binary. A few hundred KB (plus the bundled SQLite). No runtime dependencies.
 
@@ -88,31 +88,44 @@ The binary will be at `target/release/minara` (or `minara.exe` on Windows).
 ./minara contract events [height]
 ```
 
-### Client-Only Web Wallet
+### Web App (Node + Wallet + Explorer)
 
-The web client is a static app with **no backend of its own**: it talks directly to
-a Minara JSON-RPC node, generates keys in the browser (WebCrypto Ed25519), derives
-addresses (BLAKE3) and signs transactions client-side before submitting them.
+The web app is a single static page with three tabs and **no backend of its own**:
+
+- **Node** — boot a full Minara node compiled to wasm (`minara.wasm`) directly in the
+  browser, backed by `sql.js` (SQLite in wasm). Seed the validator, start/stop it, and
+  connect it to other browsers over WebRTC.
+- **Wallet** — generate/import keys, derive addresses (BLAKE3), sign transactions with
+  WebCrypto Ed25519, and submit them client-side. Same wallet module (`web/wallet.mjs`)
+  the CLI RPC accepts.
+- **Explorer** — status, blocks, accounts, contracts, events, receipts and peers.
+
+A backend switch in the page lets both Wallet and Explorer run against **either** the
+embedded browser node **or** a remote RPC node (`http://127.0.0.1:8732` by default;
+CORS is already enabled on the RPC server).
 
 ```bash
 # Terminal 1 — start a devnet (RPC on :8732)
 ./minara dev
 
-# Terminal 2 — serve the web client on :8080
+# Terminal 2 — serve the web app on :8080 (browser-node default)
 ./minara web
 ```
 
-Then open `http://127.0.0.1:8080/`. The RPC node URL is editable in the page
-(default `http://127.0.0.1:8732`). CORS is already enabled on the RPC server, so you
-can point the page at any reachable Minara node.
+Then open `http://127.0.0.1:8080/`. Signatures produced by the browser are verified
+on-chain with `ed25519-dalek` and are byte-identical to the CLI wallet's (both implement
+RFC 8032).
 
-Signatures produced by the browser are verified on-chain with `ed25519-dalek` and are
-byte-identical to the CLI wallet's (both implement RFC 8032). The web client shares
-one wallet module (`web/wallet.mjs`) with a Node.js end-to-end test:
+The browser node exposes the same JSON-RPC method shapes as the native node, so the
+page works identically in either mode. Tests:
 
 ```bash
-cd web && npm install && npm run e2e
+cd web && npm install && bun test      # boots the real minara.wasm + WebRTC mocks
+RPC_URL=http://127.0.0.1:8732 npm run e2e
 ```
+
+See [web/README.md](web/README.md) for the full web-app docs, the wasm build command,
+and the JS↔Rust import/export ABI table.
 
 ### Block Explorer
 
@@ -129,7 +142,7 @@ minara init                              Initialize a new blockchain
 minara node [--validator] [--peer ADDR]  Start the node
 minara dev [--port N]                    Start devnet (node + RPC on :8732)
 minara rpc-server [port]                 Start JSON-RPC server
-minara web [port]                        Serve client-only web wallet (:8080)
+minara web [port]                        Serve web app (Node + Wallet + Explorer)
 minara status                            Show chain status
 
 minara wallet new                        Create a wallet
@@ -213,6 +226,8 @@ See [SPEC.md](SPEC.md) for the canonical consensus specification.
 |----------|-------------|
 | [SPEC.md](SPEC.md) | Consensus specification |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module structure and design |
+| [web/README.md](web/README.md) | Web app docs, wasm build, JS↔Rust ABI table |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
 
 ## Web Frontend
 
@@ -232,25 +247,36 @@ A static PWA front page is available at [https://chaito10.github.io/minara/](htt
 | `rusqlite` | SQLite persistence (bundled) |
 | `serde` / `serde_json` | Serialization |
 
-The web client pulls `@noble/hashes` (BLAKE3 in pure JS) from esm.sh at runtime and
-uses the browser's built-in WebCrypto Ed25519 — no Node, no bundler, no backend.
+The web client pulls `@noble/hashes` (BLAKE3 in pure JS) and `sql.js` (SQLite) from
+esm.sh at runtime and uses the browser's built-in WebCrypto Ed25519 — no Node, no
+bundler, no backend.
 
 ## Frontend / Backend split
+
+The web app runs in **two switchable modes**:
+
+**Browser-node mode** (the whole node runs in the page):
 
 | Layer | Where | Runs |
 |-------|-------|------|
 | Key generation, signing | `web/wallet.mjs` (WebCrypto Ed25519) | **in the browser** |
 | Address derivation | `web/wallet.mjs` (BLAKE3, @noble/hashes) | **in the browser** |
 | Transaction building | `web/wallet.mjs` (signing_data layout) | **in the browser** |
-| JSON-RPC client | `web/index.html` (fetch) | **in the browser** |
-| Signature verification | `src/blockchain/validation.rs` (ed25519-dalek) | node |
-| Transaction execution | `src/blockchain/chain.rs` → `src/vm/` (TinyVM) | node |
-| State persistence | `src/state/storage.rs` (SQLite) | node |
-| Block production / PoA | `src/network/mod.rs` (consensus loop) | node |
-| Lua → bytecode compile | `src/contracts/lua/` | node (CLI) |
+| Chain, VM, PoA, state | `src/**` compiled to `web/minara.wasm` | **in the browser** |
+| Persistence | `web/js/sqlite.mjs` (sql.js) via `minara_js_sql` | **in the browser** |
+| P2P | `web/js/webrtc.mjs` (WebRTC data channels) | **in the browser** |
+| JSON-RPC shapes | `src/rpc_core.rs` + wasm `minara_node_rpc` export | **in the browser** |
 
-The node never sees a private key from the web client; it only verifies signatures over
-`signing_data`. The frontend never executes contracts — it asks the node via RPC.
+**RPC-node mode** (same UI, thin client over HTTP):
+
+| Layer | Where | Runs |
+|-------|-------|------|
+| Key generation, signing, address, tx building | `web/wallet.mjs` | **in the browser** |
+| JSON-RPC client | `web/index.html` (fetch) | **in the browser** |
+| Signature verification, execution, state, PoA | `src/blockchain`, `src/vm`, `src/network` | node |
+
+In both modes the node never sees a private key from the web client — it only verifies
+signatures over `signing_data`. The frontend never executes contracts itself.
 
 ## License
 

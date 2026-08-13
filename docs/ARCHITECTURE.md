@@ -5,7 +5,7 @@ Minara is a single-binary blockchain implementing proof-of-authority consensus, 
 ## Crate Structure
 
 ```
-minara (binary crate)
+minara (binary crate, also compiles to wasm32-unknown-unknown)
 ├── crypto
 │   ├── hashing.rs      — BLAKE3-based Hash type, hex encoding
 │   ├── signatures.rs   — Ed25519 SecretKey, PublicKey, Signature wrappers
@@ -15,16 +15,17 @@ minara (binary crate)
 │   ├── transaction.rs  — Transaction types (Transfer/Deploy/Call), canonical serialization
 │   ├── block.rs        — BlockHeader, Block, genesis, transaction root
 │   ├── validation.rs   — Transaction and block validation rules
-│   ├── chain.rs        — Chain state machine, block application, mempool
+│   ├── chain.rs        — Chain state machine, block application, mempool, clock
 │   └── mod.rs          — Re-exports
 ├── state
 │   ├── accounts.rs     — Account/State structs, snapshot/rollback, state root
-│   ├── storage.rs      — PersistentStorage: file-based block/state persistence
+│   ├── storage.rs      — Storage trait + native SQLite persistence (rusqlite, bundled)
+│   ├── wasm_storage.rs — Storage trait impl over the JS sql.js bridge (wasm build)
 │   └── mod.rs          — Re-exports
 ├── consensus
 │   ├── mod.rs          — PoA consensus: validator set, proposer selection, block production
 ├── vm
-│   ├── bytecode.rs     — Opcodes (33 instructions), binary encode/decode, disassembler
+│   ├── bytecode.rs     — Opcodes, binary encode/decode, disassembler
 │   ├── interpreter.rs  — Register-based interpreter with gas metering
 │   ├── memory.rs       — Bounded byte-addressable memory
 │   ├── gas.rs          — Per-opcode gas costs, memory expansion cost
@@ -32,18 +33,39 @@ minara (binary crate)
 │   └── mod.rs          — VmContext, execute_contract entry point
 ├── contracts
 │   ├── assembler.rs    — Text-to-bytecode assembler with labels
+│   ├── lua/            — Lua → TinyVM bytecode compiler (lexer, parser, codegen)
 │   └── mod.rs          — Contract CLI: assemble, disassemble, deploy, call
 ├── network
-│   ├── protocol.rs     — Binary message protocol (Hello/Ping/Pong/Status/Gossip/Sync)
 │   ├── discovery.rs    — Peer discovery with capacity limits
 │   ├── gossip.rs       — Transaction and block gossip
 │   ├── sync.rs         — Chain synchronization from peers
 │   └── mod.rs          — Network struct, P2P loop, RPC server, consensus loop
+├── proto.rs            — Binary message protocol (Hello/Ping/Pong/Status/Gossip/Sync)
+├── rpc_core.rs         — Shared read-only RPC handlers (get_status, get_block, …) used by both servers
+├── rpc.rs              — Native HTTP JSON-RPC server, delegates to rpc_core
+├── explorer.rs         — Serves the web app + JSON-RPC on the explorer port (:7335)
+├── web.rs              — Serves the web app (minara web, :8080)
+├── wasm/mod.rs         — Browser driver: minara_js_* exports (sql, net, log, now, node_rpc)
 ├── wallet.rs           — Wallet create/list/balance, JSON persistence
-├── rpc.rs              — HTTP JSON-RPC server (get_status, get_block, send_transaction, etc.)
-├── explorer.rs         — Embedded HTML/CSS/JS block explorer
 └── main.rs             — CLI dispatcher
 ```
+
+The `web/` directory is the client application (not compiled by cargo):
+
+```
+web/
+├── index.html        — unified Node + Wallet + Explorer page
+├── minara.wasm       — the node compiled to wasm (committed, embedded into native binaries)
+├── wallet.mjs        — key generation, address derivation, tx building (WebCrypto + @noble/hashes)
+├── js/sqlite.mjs     — sql.js bridge implementing minara_js_sql
+├── js/webrtc.mjs     — WebRTC transport implementing minara_js_net_send/recv
+├── test/             — bun test suite (boots the real wasm node)
+└── README.md         — web app docs and JS↔Rust ABI table
+```
+
+The wasm build is feature-gated (`--no-default-features --features wasm`), so
+`chain.rs` uses an injected `minara_js_now()` clock (wasm has no wall clock) and
+`state/wasm_storage.rs` replaces rusqlite with calls into `sql.js`.
 
 ## Key Design Decisions
 
@@ -51,9 +73,9 @@ minara (binary crate)
 Everything compiles into one self-contained native binary. No external runtime dependencies, no database server, no frontend build toolchain.
 
 ### No External Frameworks
-- No libp2p — raw TCP sockets with a simple binary protocol
+- No libp2p — raw TCP sockets with a simple binary protocol (or WebRTC data channels in the browser)
 - No EVM/WASM — custom register-based TinyVM
-- No database server — append-only file storage with in-memory state
+- No database server — SQLite bundled (rusqlite natively, sql.js in the browser)
 - No web framework — hand-rolled HTTP JSON-RPC
 
 ### Determinism
@@ -110,11 +132,14 @@ State
 ├── snapshot() → StateSnapshot (for rollback)
 └── rollback(snapshot)
 
-PersistentStorage
-├── blocks/       — block_{height}.bin (appended)
-├── state/        — state.bin (latest snapshot)
-├── index/        — hash → height mapping
-└── blocks.idx    — height → offset mapping
+Storage (SQLite, native: rusqlite / wasm: sql.js via minara_js_sql)
+├── blocks        — block_data, height, hash, prev_hash, timestamp, validator
+├── transactions  — tx_data, tx_hash, block_height
+├── accounts      — address, balance, nonce
+├── contracts     — address, bytecode, code_hash
+├── contract_storage — contract, key, value
+├── receipts      — tx_hash, block_height, status, gas_used, data
+└── events        — contract, height, tx_hash, topic, data
 ```
 
 ## Transaction Verification
@@ -141,6 +166,42 @@ Bytecode → Decode → Instructions[]
       → Handle jump/halt/revert
   → Return output or error
 ```
+
+## Web App Architecture
+
+The client is a single static page (`web/index.html`) with three tabs — **Node**,
+**Wallet** and **Explorer** — and a backend switch that points Wallet/Explorer at
+either the embedded browser node or a remote RPC node.
+
+### Browser-node mode (full node in the page)
+
+```
+web/index.html (UI, fetch/WebRTC glue)
+  │
+  ├─ instantiate minara.wasm (compiled from src/ with --features wasm)
+  │
+  ├─ minara_js_sql(sql, params_json)  ──→  web/js/sqlite.mjs  ──→  sql.js (SQLite)
+  ├─ minara_js_net_send/recv           ──→  web/js/webrtc.mjs  ──→  RTCPeerConnection
+  ├─ minara_js_log                     ──→  console
+  └─ minara_js_now                     ──→  Date.now()/1000 (BigInt — wasm has no clock)
+```
+
+The wasm node answers RPC-shaped queries (`get_status`, `get_block`, `get_account`,
+`get_contract`, `get_contract_storage`, `get_events`, `get_receipt`, `get_peers`,
+`submit_signed_transaction`) through the `minara_node_rpc` export with the same JSON
+shapes as the native server — both share `src/rpc_core.rs`. Transactions submitted to
+the browser node are mined on the next pump (validator mode) and persisted via the
+sql.js bridge.
+
+### RPC-node mode (thin client)
+
+Wallet/Explorer call the native node's JSON-RPC endpoint (default
+`http://127.0.0.1:8732`) over fetch. Keys are generated and transactions signed in the
+browser (`web/wallet.mjs`); the node only verifies signatures over `signing_data`.
+
+Both `minara web` (`src/web.rs`, :8080) and the embedded explorer (`src/explorer.rs`,
+:7335) serve the same `web/` assets, including the committed `web/minara.wasm`, which
+is also embedded into the native binaries via `include_bytes!`.
 
 ## Dependencies
 

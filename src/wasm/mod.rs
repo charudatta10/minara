@@ -7,6 +7,7 @@
 //! | `minara_alloc` / `minara_dealloc` | linear-memory buffers for host↔Rust data |
 //! | `minara_node_init(req, len)` | init node (config JSON `{seed_hex, is_validator}`) |
 //! | `minara_node_submit_tx(req, len)` | submit a signed transaction (same JSON as RPC `submit_signed_transaction`) |
+//! | `minara_node_rpc(req, len, out, cap)` | serve RPC-style queries (same methods/shapes as the native JSON-RPC) |
 //! | `minara_node_pump(out, cap)` | process inbound P2P frames, produce blocks, write status JSON |
 //! | `minara_node_status(out, cap)` | write status JSON |
 //!
@@ -18,6 +19,7 @@
 //! | `minara_js_net_send(data, len)` | enqueue one outbound wire frame for all peers |
 //! | `minara_js_net_recv(out, cap)` | pop one inbound wire frame (0 if none) |
 //! | `minara_js_log(ptr, len)` | route a Rust log line to the console |
+//! | `minara_js_now() -> u64` | wall clock in unix seconds (wasm has no clock) |
 
 use crate::blockchain::chain::{Chain, BLOCK_INTERVAL};
 use crate::blockchain::transaction::Transaction;
@@ -336,6 +338,50 @@ pub extern "C" fn minara_node_submit_tx(req: *const u8, len: usize) -> i32 {
         },
         Err(_) => -1,
     }
+}
+
+/// `minara_node_rpc(req, len, out, cap) -> i32`:
+/// serves RPC-style queries against the in-memory node. Requests are the same
+/// JSON as the native RPC server (`{"method":..., "params":...}`) and respond
+/// with identical shapes. `submit_signed_transaction` applies the transaction
+/// to the chain (it is mined by the next `minara_node_pump`). Returns bytes
+/// written (negative if a larger buffer is needed).
+#[no_mangle]
+pub extern "C" fn minara_node_rpc(req: *const u8, len: usize, out: *mut u8, cap: usize) -> i32 {
+    let bytes = unsafe { std::slice::from_raw_parts(req, len) };
+    let Ok(json): Result<serde_json::Value, _> = serde_json::from_slice(bytes) else {
+        return write_out(out, cap, r#"{"error":"Invalid JSON"}"#);
+    };
+    let method = json["method"].as_str().unwrap_or("");
+    let params = &json["params"];
+    let response = match NODE.lock() {
+        Ok(mut guard) => match guard.as_mut() {
+            Some(node) => match method {
+                "submit_signed_transaction" => match Transaction::from_signed_json(params) {
+                    Ok(tx) => match node.chain.apply_transaction(&tx) {
+                        Ok(()) => serde_json::json!({
+                            "tx_hash": tx.hash().to_hex(),
+                            "queued": true
+                        }),
+                        Err(e) => serde_json::json!({"error": e.to_string()}),
+                    },
+                    Err(e) => serde_json::json!({"error": e}),
+                },
+                "get_peers" => {
+                    let peers: Vec<String> = node
+                        .peer_heights
+                        .iter()
+                        .map(|(k, v)| format!("{} (height {})", k, v))
+                        .collect();
+                    serde_json::json!({"peers": peers})
+                }
+                _ => crate::rpc_core::handle_chain_query(&node.chain, method, params),
+            },
+            None => serde_json::json!({"error": "Node not initialized"}),
+        },
+        Err(_) => serde_json::json!({"error": "Node lock poisoned"}),
+    };
+    write_out(out, cap, &response.to_string())
 }
 
 /// `minara_node_pump(out, cap) -> i32`:

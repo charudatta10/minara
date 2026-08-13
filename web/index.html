@@ -3,106 +3,214 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Minara Web</title>
+<title>Minara</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:monospace;background:#0a0a0a;color:#00ff41;padding:20px}
-h1{color:#00ff41;border-bottom:1px solid #00ff41;padding-bottom:10px;margin-bottom:20px}
+body{font-family:monospace;background:#0a0a0a;color:#00ff41;padding:20px 20px 60px}
+h1{color:#00ff41;border-bottom:1px solid #00ff41;padding-bottom:10px;margin-bottom:6px;font-size:22px}
+.subtitle{color:#888;margin-bottom:16px;font-size:13px}
 .container{max-width:960px;margin:0 auto}
 .card{background:#111;border:1px solid #333;padding:15px;margin:10px 0;border-radius:4px}
-.card h2{color:#00cc33;font-size:14px;margin-bottom:10px}
+.card h2{color:#00cc33;font-size:14px;margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em}
 label{display:inline-block;color:#888;min-width:110px}
-input,select{background:#1a1a1a;color:#00ff41;border:1px solid #333;padding:8px;font-family:monospace;margin:3px 0;width:100%}
-input[type=checkbox]{width:auto}
+input,select,textarea{background:#1a1a1a;color:#00ff41;border:1px solid #333;padding:8px;font-family:monospace;margin:3px 0;width:100%}
+input[type=checkbox],input[type=number]{width:auto}
+textarea{resize:vertical}
 button{background:#00ff41;color:#000;border:none;padding:8px 16px;cursor:pointer;font-family:monospace;font-weight:bold;margin:5px 5px 5px 0}
 button:hover{background:#00cc33}
 button.secondary{background:#333;color:#00ff41}
 button.secondary:hover{background:#444}
-.row{display:flex;gap:8px}
-.row input{flex:1}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center}
+.row input,.row select{flex:1}
+.row input#rpcUrl{flex:3}
 .field{margin:6px 0}
 .mono{word-break:break-all}
-.info{background:#0d1a0d;border:1px solid #1f3d1f;padding:8px;margin:4px 0;font-size:12px}
+.info{background:#0d1a0d;border:1px solid #1f3d1f;padding:8px;margin:4px 0;font-size:12px;word-break:break-all}
 table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:6px;border-bottom:1px solid #222;font-size:12px}
+th,td{text-align:left;padding:6px;border-bottom:1px solid #222;font-size:12px;word-break:break-all}
 th{color:#00cc33}
 .error{color:#ff4141}
 .ok{color:#00ff41}
 .dim{color:#666}
-#statusLine{position:fixed;bottom:0;left:0;right:0;background:#111;border-top:1px solid #333;padding:8px 20px;font-size:12px}
+.stat{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #222;font-size:13px}
+.stat:last-child{border-bottom:none}
+.stat .label{color:#888}
+.stat .value{color:#00ff41;word-break:break-all;text-align:right;padding-left:12px}
+.tabs{display:flex;gap:6px;margin:14px 0 4px}
+.tabs button{flex:1;background:#111;color:#00cc33;border:1px solid #333}
+.tabs button.active{background:#00ff41;color:#000;border-color:#00ff41}
+.tabpanel{display:none}
+.tabpanel.active{display:block}
+#log{height:200px;overflow-y:auto;white-space:pre-wrap;background:#0d1a0d;border:1px solid #1f3d1f;padding:8px;font-size:12px;color:#7dffa0}
+#statusLine{position:fixed;bottom:0;left:0;right:0;background:#111;border-top:1px solid #333;padding:8px 20px;font-size:12px;z-index:10}
 #statusLine.error{color:#ff4141}
 #statusLine.ok{color:#00ff41}
-.danger{background:#ff4141}
+.status-grid{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px}
+.status-grid b{color:#888;font-weight:normal;text-align:right}
 </style>
 </head>
 <body>
 <div class="container">
-<h1>Minara Web — client-only wallet</h1>
-<p class="dim">No backend. Keys are generated and signed entirely in your browser (WebCrypto Ed25519). Connect to any Minara RPC node.</p>
+<h1>Minara</h1>
+<p class="subtitle">TinyVM + consensus — browser node, wallet, and explorer in one page. Keys are generated and signed entirely in your browser (WebCrypto Ed25519).</p>
 
 <div class="card">
-  <h2>RPC Node</h2>
+  <h2>Backend</h2>
   <div class="row">
-    <input id="rpcUrl" value="http://127.0.0.1:8732" placeholder="http://host:port">
+    <select id="provider" style="flex:2">
+      <option value="browser">Browser node (in-page wasm)</option>
+      <option value="rpc" selected>RPC node</option>
+    </select>
+    <input id="rpcUrl" value="" placeholder="http://host:port" style="flex:3">
     <button id="btnConnect">Connect</button>
   </div>
   <div id="chainStatus" class="info">Not connected.</div>
 </div>
 
-<div class="card">
-  <h2>Wallet</h2>
-  <div class="row">
-    <button id="btnGenWallet">Generate new wallet</button>
-    <button id="btnImportWallet" class="secondary">Import from seed hex</button>
-  </div>
-  <div class="field">
-    <input id="seedHex" placeholder="64 hex chars (private seed, keep secret)">
-  </div>
-  <div id="walletInfo" class="info">No wallet loaded.</div>
-  <div class="row">
-    <button id="btnRefreshAccount" class="secondary">Refresh balance</button>
-    <label style="min-width:0">balance: <span id="balance">-</span></label>
-    <label style="min-width:0">nonce: <span id="nonce">-</span></label>
-  </div>
-</div>
+<nav class="tabs">
+  <button class="tab" data-tab="node" id="tabBtn-node">Node</button>
+  <button class="tab" data-tab="wallet" id="tabBtn-wallet">Wallet</button>
+  <button class="tab" data-tab="explorer" id="tabBtn-explorer">Explorer</button>
+</nav>
 
-<div class="card">
-  <h2>Transfer</h2>
-  <div class="field"><input id="txTo" placeholder="recipient address (40 hex chars)"></div>
-  <div class="field"><input id="txAmount" type="number" min="1" value="1" placeholder="amount"></div>
-  <button id="btnTransfer">Sign &amp; submit transfer</button>
-  <div id="txResult" class="info"></div>
-</div>
+<!-- ======================= NODE ======================= -->
+<section id="tab-node" class="tabpanel">
+  <div class="card">
+    <h2>Node (in-browser)</h2>
+    <p class="dim">Runs the full Minara node in this tab on sqlite-wasm + WebRTC. Persistence lives in IndexedDB.</p>
+    <label for="seed">Seed (32 bytes hex — your node/validator key)</label>
+    <div class="row">
+      <input id="seed" spellcheck="false" placeholder="64 hex chars">
+      <button id="rollSeed" class="secondary" style="flex:0">Random</button>
+      <button id="start" class="primary" style="flex:0">Start node</button>
+      <button id="stop" class="secondary" style="flex:0" disabled>Stop</button>
+    </div>
+    <label for="validator"><input type="checkbox" id="validator" checked> validator (produce blocks every 6s)</label>
+  </div>
 
-<div class="card">
-  <h2>Contract</h2>
-  <div class="field"><input id="contractAddr" placeholder="contract address (40 hex chars)"></div>
-  <div class="row">
-    <input id="contractMethod" placeholder="method name, e.g. greet">
-    <input id="contractArgs" placeholder="args, comma separated, e.g. world">
+  <div class="card">
+    <h2>Status</h2>
+    <div class="status-grid" id="nodeStatus">Not started.</div>
   </div>
-  <div class="row">
-    <button id="btnCall">Sign &amp; submit call</button>
-    <button id="btnContractInfo" class="secondary">Info</button>
-    <button id="btnContractStorage" class="secondary">Storage</button>
-  </div>
-  <div id="contractResult" class="info"></div>
-</div>
 
-<div class="card">
-  <h2>Explorer</h2>
-  <div class="row">
-    <button id="btnEvents">Events</button>
-    <input id="blockHeight" type="number" min="1" placeholder="block height">
-    <button id="btnBlock" class="secondary">Block</button>
-    <input id="txHash" placeholder="tx hash (64 hex chars)">
-    <button id="btnReceipt" class="secondary">Receipt</button>
+  <div class="card">
+    <h2>WebRTC peer link (manual signaling)</h2>
+    <p class="dim">Open this page in two browsers/tabs. In tab A press <b>Create offer</b>, paste the SDP into tab B and press <b>Accept offer</b>, then paste tab B's answer back into tab A and press <b>Accept answer</b>. Nodes then sync blocks over a data channel.</p>
+    <textarea id="sdp" rows="5" spellcheck="false" placeholder="SDP"></textarea>
+    <div class="row">
+      <button id="createOffer">Create offer</button>
+      <button id="acceptOffer">Accept offer</button>
+      <button id="acceptAnswer">Accept answer</button>
+    </div>
   </div>
-  <div class="row" style="margin-top:6px">
-    <input id="accountAddr" placeholder="account address (40 hex chars)">
-    <button id="btnAccount" class="secondary">Account</button>
+
+  <div class="card">
+    <h2>Raw signed tx (JSON)</h2>
+    <textarea id="rawTx" rows="4" spellcheck="false" placeholder='{"version":1,"sender":"..","pubkey":"..","nonce":0,"gas_limit":21000,"gas_price":1,"payload":{"type":"transfer","to":"..","amount":10},"signature":".."}'></textarea>
+    <button id="submitRaw">Submit raw tx</button>
   </div>
-  <div id="explorerResult" class="info"></div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </div>
+</section>
+
+<!-- ======================= WALLET ======================= -->
+<section id="tab-wallet" class="tabpanel">
+  <div class="card">
+    <h2>Wallet</h2>
+    <div class="row">
+      <button id="btnGenWallet">Generate new wallet</button>
+      <button id="btnImportWallet" class="secondary">Import from seed hex</button>
+    </div>
+    <div class="field"><input id="seedHex" placeholder="64 hex chars (private seed, keep secret)"></div>
+    <div id="walletInfo" class="info">No wallet loaded.</div>
+    <div class="row">
+      <button id="btnRefreshAccount" class="secondary">Refresh balance</button>
+      <label style="min-width:0">balance: <span id="balance">-</span></label>
+      <label style="min-width:0">nonce: <span id="nonce">-</span></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Transfer</h2>
+    <div class="field"><input id="txTo" placeholder="recipient address (40 hex chars)"></div>
+    <div class="field"><input id="txAmount" type="number" min="1" value="1" placeholder="amount"></div>
+    <button id="btnTransfer">Sign &amp; submit transfer</button>
+    <div id="txResult" class="info"></div>
+  </div>
+
+  <div class="card">
+    <h2>Deploy</h2>
+    <div class="field"><input id="deployBytecode" placeholder="bytecode hex (minara contract .bin)"></div>
+    <button id="btnDeploy">Sign &amp; submit deploy</button>
+    <div id="deployResult" class="info"></div>
+  </div>
+
+  <div class="card">
+    <h2>Contract</h2>
+    <div class="field"><input id="contractAddr" placeholder="contract address (40 hex chars)"></div>
+    <div class="row">
+      <input id="contractMethod" placeholder="method name, e.g. greet">
+      <input id="contractArgs" placeholder="args, comma separated, e.g. world">
+    </div>
+    <div class="row">
+      <button id="btnCall">Sign &amp; submit call</button>
+      <button id="btnContractInfo" class="secondary">Info</button>
+      <button id="btnContractStorage" class="secondary">Storage</button>
+    </div>
+    <div id="contractResult" class="info"></div>
+  </div>
+</section>
+
+<!-- ======================= EXPLORER ======================= -->
+<section id="tab-explorer" class="tabpanel">
+  <div class="card">
+    <h2>Chain Status</h2>
+    <div id="explorerStatus">Loading...</div>
+  </div>
+  <div class="card">
+    <h2>Latest Blocks</h2>
+    <button id="btnBlocks" class="secondary">Refresh</button>
+    <div id="blocks"></div>
+  </div>
+  <div class="card">
+    <h2>Block Details</h2>
+    <div class="row">
+      <input id="blockHeight" type="number" min="0" placeholder="block height">
+      <button id="btnBlock" class="secondary" style="flex:0">View Block</button>
+    </div>
+    <div id="blockDetail"></div>
+  </div>
+  <div class="card">
+    <h2>Account Lookup</h2>
+    <div class="row">
+      <input id="accountAddr" placeholder="account address (40 hex chars)">
+      <button id="btnAccount" class="secondary" style="flex:0">View Account</button>
+    </div>
+    <div id="accountDetail"></div>
+  </div>
+  <div class="card">
+    <h2>Events</h2>
+    <button id="btnEvents" class="secondary">Load events</button>
+    <div id="events"></div>
+  </div>
+  <div class="card">
+    <h2>Receipt</h2>
+    <div class="row">
+      <input id="txHash" placeholder="tx hash (64 hex chars)">
+      <button id="btnReceipt" class="secondary" style="flex:0">Lookup</button>
+    </div>
+    <div id="receiptDetail"></div>
+  </div>
+  <div class="card">
+    <h2>Peers</h2>
+    <button id="btnPeers" class="secondary">Refresh</button>
+    <div id="peers"></div>
+  </div>
+</section>
 </div>
 
 <div id="statusLine">Ready.</div>
@@ -110,222 +218,504 @@ th{color:#00cc33}
 <script type="importmap">
 {
   "imports": {
-    "@noble/hashes/blake3.js": "https://esm.sh/@noble/hashes@1.4.0/blake3.js"
+    "@noble/hashes/blake3.js": "https://esm.sh/@noble/hashes@1.4.0/blake3.js",
+    "sql.js": "https://esm.sh/sql.js@1.10.3"
   }
 }
 </script>
 <script type="module">
-import * as w from './wallet.mjs';
+  import { createSqlBridge, openDatabase, loadDatabase, persistDatabase } from './js/sqlite.mjs';
+  import { MinaraTransport } from './js/webrtc.mjs';
+  import { newWallet, importWallet, buildSignedTx, buf2hex, hex2buf } from './wallet.mjs';
 
-const $ = (id) => document.getElementById(id);
-const statusEl = $('statusLine');
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $('statusLine');
 
-function setStatus(msg, isErr) {
-  statusEl.textContent = msg;
-  statusEl.className = isErr ? 'error' : 'ok';
-}
+  function setStatus(msg, isErr) {
+    statusEl.textContent = msg;
+    statusEl.className = isErr ? 'error' : 'ok';
+  }
 
-function out(el, html) {
-  el.innerHTML = html;
-}
+  function out(el, html) {
+    el.innerHTML = html;
+  }
 
-function esc(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-}
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  }
 
-async function rpc(method, params) {
-  const res = await fetch($('rpcUrl').value, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ method, params: params || {} })
+  function jsonBlock(obj) {
+    return JSON.stringify(obj, null, 2).split('\n').map(esc).join('<br>');
+  }
+
+  function log(text, cls) {
+    const el = $('log');
+    const div = document.createElement('div');
+    if (cls) div.className = cls;
+    div.textContent = text;
+    el.appendChild(div);
+    el.scrollTop = el.scrollHeight;
+  }
+
+  // ---- tabs ----------------------------------------------------------------
+  const defaultTab = ['7334', '7335'].includes(location.port) ? 'explorer' : 'node';
+  function activateTab(name) {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.tabpanel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + name));
+  }
+  document.querySelectorAll('.tab').forEach((b) => {
+    b.onclick = () => activateTab(b.dataset.tab);
   });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return res.json();
-}
 
-let wallet = null;
+  // ---- backend selection ---------------------------------------------------
+  const DEFAULT_RPC = ['7334', '7335'].includes(location.port) ? location.origin : 'http://127.0.0.1:8732';
+  $('rpcUrl').value = DEFAULT_RPC;
 
-async function refreshChainStatus() {
-  try {
-    const s = await rpc('get_status');
-    out($('chainStatus'), [
-      '<b>chain_id:</b> ' + esc(s.chain_id),
-      '<b>height:</b> ' + esc(s.height),
-      '<b>tip:</b> ' + esc(s.tip_hash),
-      '<b>accounts:</b> ' + esc(s.accounts)
+  let providerKind = 'rpc';
+
+  function setProvider(kind) {
+    providerKind = kind;
+    $('rpcUrl').style.display = kind === 'rpc' ? '' : 'none';
+  }
+
+  $('provider').onchange = () => setProvider($('provider').value);
+
+  // ---- in-page wasm node ---------------------------------------------------
+  const refs = { memory: null };
+  const transport = new MinaraTransport(refs, { onLog: (line) => log(line, '') });
+  let exports = null;
+  let db = null;
+  let pumpTimer = null;
+  let nodeRunning = false;
+
+  function alloc(str) {
+    const bytes = new TextEncoder().encode(str);
+    const ptr = exports.minara_alloc(bytes.length);
+    new Uint8Array(exports.memory.buffer, ptr, bytes.length).set(bytes);
+    return [ptr, bytes.length];
+  }
+
+  function callJson(fn, obj) {
+    const [ptr, len] = alloc(JSON.stringify(obj));
+    const ret = fn(ptr, len);
+    exports.minara_dealloc(ptr, len);
+    return ret;
+  }
+
+  function readOut(fn, obj) {
+    const cap = 65536;
+    const reqPtr = obj ? alloc(JSON.stringify(obj)) : null;
+    const ptr = exports.minara_alloc(cap);
+    const ret = reqPtr ? fn(reqPtr[0], reqPtr[1], ptr, cap) : fn(ptr, cap);
+    if (reqPtr) exports.minara_dealloc(reqPtr[0], reqPtr[1]);
+    if (ret < 0) {
+      exports.minara_dealloc(ptr, cap);
+      throw new Error('buffer too small (need ' + -ret + ' bytes)');
+    }
+    const text = new TextDecoder().decode(new Uint8Array(exports.memory.buffer, ptr, ret));
+    exports.minara_dealloc(ptr, cap);
+    return text;
+  }
+
+  async function ensureNodeLoaded() {
+    if (exports) return;
+    log('loading minara.wasm…');
+    const bytes = await fetch('./minara.wasm').then((r) => r.arrayBuffer());
+    db = openDatabase(await loadDatabase());
+    const sqlBridge = createSqlBridge(refs, db);
+    const imports = transport.imports(sqlBridge);
+    const result = await WebAssembly.instantiate(bytes, imports);
+    refs.memory = result.instance.exports.memory;
+    exports = result.instance.exports;
+    log('minara.wasm loaded (' + bytes.byteLength + ' bytes)', 'ok');
+  }
+
+  async function startNode() {
+    try {
+      await ensureNodeLoaded();
+    } catch (e) {
+      setStatus('Failed to load the browser node: ' + e.message, true);
+      return;
+    }
+    const seedHex = $('seed').value.trim();
+    if (!/^[0-9a-fA-F]{64}$/.test(seedHex)) {
+      setStatus('Seed must be 64 hex chars (32 bytes)', true);
+      log('Seed must be 64 hex chars (32 bytes)', 'err');
+      return;
+    }
+    const ret = callJson(exports.minara_node_init, {
+      seed_hex: seedHex.toLowerCase(),
+      is_validator: $('validator').checked,
+    });
+    if (ret !== 0) {
+      setStatus('Node init failed', true);
+      return;
+    }
+    nodeRunning = true;
+    $('start').disabled = true;
+    $('stop').disabled = false;
+    $('seed').disabled = true;
+    $('validator').disabled = true;
+    setProvider('browser');
+    setStatus('Browser node started.');
+    log('Node started: ' + seedHex, 'ok');
+
+    pumpTimer = setInterval(async () => {
+      if (!exports || !nodeRunning) return;
+      try {
+        const statusText = readOut(exports.minara_node_pump);
+        const s = JSON.parse(statusText);
+        if (s.validator) refreshNodeStatus();
+      } catch { /* node not initialized yet */ }
+      if (Math.random() < 0.25) await persistDatabase(db);
+    }, 1000);
+
+    refreshNodeStatus();
+  }
+
+  function stopNode() {
+    nodeRunning = false;
+    if (pumpTimer) clearInterval(pumpTimer);
+    pumpTimer = null;
+    $('start').disabled = false;
+    $('stop').disabled = true;
+    $('seed').disabled = false;
+    $('validator').disabled = false;
+    setStatus('Browser node paused.');
+  }
+
+  async function refreshNodeStatus() {
+    if (!exports) {
+      out($('nodeStatus'), '<span class="dim">Not started.</span>');
+      return;
+    }
+    let s;
+    try {
+      s = JSON.parse(readOut(exports.minara_node_status));
+    } catch {
+      out($('nodeStatus'), '<span class="dim">Not started.</span>');
+      return;
+    }
+    if (!s || !s.validator) {
+      out($('nodeStatus'), '<span class="dim">Not started.</span>');
+      return;
+    }
+    const rows = [
+      ['height', s.height],
+      ['tip_hash', s.tip_hash],
+      ['accounts', s.accounts],
+      ['peers', s.peers],
+      ['is_validator', s.is_validator],
+      ['validator (pubkey)', s.validator],
+      ['my address', s.account ? s.account.address : ''],
+      ['balance', s.account ? s.account.balance : ''],
+      ['nonce', s.account ? s.account.nonce : ''],
+    ];
+    out($('nodeStatus'), rows.map(([k, v]) => '<b>' + esc(k) + ':</b><span>' + esc(v) + '</span>').join(''));
+  }
+
+  $('rollSeed').onclick = () => {
+    $('seed').value = buf2hex(crypto.getRandomValues(new Uint8Array(32)));
+  };
+  $('start').onclick = startNode;
+  $('stop').onclick = stopNode;
+
+  $('createOffer').onclick = async () => {
+    try {
+      await ensureNodeLoaded();
+      const sdp = await transport.createOffer();
+      $('sdp').value = sdp;
+      log('offer created — paste into the peer tab', 'ok');
+    } catch (e) {
+      log('createOffer: ' + e.message, 'err');
+    }
+  };
+  $('acceptOffer').onclick = async () => {
+    try {
+      await ensureNodeLoaded();
+      const sdp = await transport.acceptOffer($('sdp').value.trim());
+      $('sdp').value = sdp;
+      log('answer created — paste back into the offerer tab', 'ok');
+    } catch (e) {
+      log('acceptOffer: ' + e.message, 'err');
+    }
+  };
+  $('acceptAnswer').onclick = async () => {
+    try {
+      await ensureNodeLoaded();
+      await transport.acceptAnswer($('sdp').value.trim());
+      log('peer connected', 'ok');
+    } catch (e) {
+      log('acceptAnswer: ' + e.message, 'err');
+    }
+  };
+
+  $('submitRaw').onclick = async () => {
+    try {
+      const tx = JSON.parse($('rawTx').value);
+      const res = await call('submit_signed_transaction', tx);
+      setStatus('Raw tx submitted: ' + res.tx_hash);
+      log('raw tx submitted: ' + res.tx_hash, 'ok');
+    } catch (e) {
+      setStatus('Raw tx failed: ' + e.message, true);
+    }
+  };
+
+  // ---- provider layer (wallet + explorer use this) --------------------------
+  async function call(method, params) {
+    if (providerKind === 'rpc') {
+      const res = await fetch($('rpcUrl').value.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ method, params: params || {} }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+      return json;
+    }
+    await ensureNodeLoaded();
+    if (!nodeRunning) throw new Error('Start the embedded node first (Node tab)');
+    const json = JSON.parse(readOut(exports.minara_node_rpc, { method, params: params || {} }));
+    if (json.error) throw new Error(json.error);
+    return json;
+  }
+
+  async function refreshChainStatus() {
+    try {
+      const s = await call('get_status');
+      const rows = [
+        ['chain_id', s.chain_id],
+        ['height', s.height],
+        ['tip_hash', s.tip_hash],
+        ['validators', s.validators],
+        ['accounts', s.accounts],
+      ];
+      out($('chainStatus'), rows.map(([k, v]) => '<b>' + esc(k) + ':</b> ' + esc(v)).join('<br>'));
+      setStatus('Connected. height=' + s.height);
+    } catch (e) {
+      out($('chainStatus'), '<span class="error">' + esc(e.message) + '</span>');
+      setStatus('Connection failed: ' + e.message, true);
+    }
+  }
+
+  $('btnConnect').onclick = refreshChainStatus;
+
+  // ---- wallet --------------------------------------------------------------
+  let wallet = null;
+
+  function showWallet() {
+    if (!wallet) return;
+    $('seedHex').value = wallet.seedHex;
+    out($('walletInfo'), [
+      '<b>address:</b> <span class="mono">' + esc(wallet.address) + '</span>',
+      '<b>pubkey:</b> <span class="mono">' + esc(wallet.pubKeyHex) + '</span>'
     ].join('<br>'));
-    setStatus('Connected. height=' + s.height);
-  } catch (e) {
-    out($('chainStatus'), '<span class="error">' + esc(e.message) + '</span>');
-    setStatus('Connection failed: ' + e.message, true);
   }
-}
 
-async function refreshAccount() {
-  if (!wallet) { setStatus('Load a wallet first', true); return; }
-  try {
-    const acc = await rpc('get_account', { address: wallet.address });
-    if (acc.error) { out($('walletInfo'), '<span class="error">' + esc(acc.error) + '</span>'); return; }
-    $('balance').textContent = acc.balance;
-    $('nonce').textContent = acc.nonce;
-    setStatus('Account refreshed.');
-  } catch (e) {
-    setStatus('Failed: ' + e.message, true);
+  async function refreshAccount() {
+    if (!wallet) { setStatus('Load a wallet first', true); return; }
+    try {
+      const acc = await call('get_account', { address: wallet.address });
+      $('balance').textContent = acc.balance;
+      $('nonce').textContent = acc.nonce;
+      setStatus('Account refreshed.');
+    } catch (e) {
+      setStatus('Failed: ' + e.message, true);
+    }
   }
-}
 
-function showWallet() {
-  if (!wallet) return;
-  $('seedHex').value = wallet.seedHex;
-  out($('walletInfo'), [
-    '<b>address:</b> <span class="mono">' + esc(wallet.address) + '</span>',
-    '<b>pubkey:</b> <span class="mono">' + esc(wallet.pubKeyHex) + '</span>'
-  ].join('<br>'));
-}
-
-$('btnGenWallet').onclick = async () => {
-  wallet = await w.newWallet();
-  showWallet();
-  await refreshAccount();
-  setStatus('Wallet generated.');
-};
-
-$('btnImportWallet').onclick = async () => {
-  try {
-    wallet = await w.importWallet($('seedHex').value.trim());
-    showWallet();
-    await refreshAccount();
-    setStatus('Wallet imported.');
-  } catch (e) {
-    setStatus('Import failed: ' + e.message, true);
+  async function loadWalletAndAccount(fn) {
+    try {
+      wallet = await fn();
+      showWallet();
+      await refreshAccount();
+      setStatus('Wallet ready.');
+    } catch (e) {
+      setStatus('Wallet failed: ' + e.message, true);
+    }
   }
-};
 
-$('btnRefreshAccount').onclick = refreshAccount;
-$('btnConnect').onclick = refreshChainStatus;
+  $('btnGenWallet').onclick = () => loadWalletAndAccount(newWallet);
+  $('btnImportWallet').onclick = () => loadWalletAndAccount(() => importWallet($('seedHex').value.trim()));
+  $('btnRefreshAccount').onclick = refreshAccount;
 
-$('btnTransfer').onclick = async () => {
-  if (!wallet) { setStatus('Load a wallet first', true); return; }
-  const to = $('txTo').value.trim();
-  const amount = parseInt($('txAmount').value, 10);
-  if (!/^[0-9a-f]{40}$/.test(to)) { setStatus('Invalid recipient address', true); return; }
-  if (!(amount > 0)) { setStatus('Invalid amount', true); return; }
-  try {
-    const acc = await rpc('get_account', { address: wallet.address });
-    if (acc.error) throw new Error(acc.error);
-    const nonce = acc.nonce;
-    const params = await w.buildSignedTx(wallet.seed, {
-      pubKey: wallet.pubKey,
-      sender: wallet.address,
-      nonce,
-      gasLimit: 21000,
-      gasPrice: 1,
-      payload: { type: 'transfer', to, amount }
-    });
-    setStatus('Signing and submitting...');
-    const res = await rpc('submit_signed_transaction', params);
-    if (res.error) throw new Error(res.error);
-    out($('txResult'), '<span class="ok">Submitted.</span><br><b>tx_hash:</b> <span class="mono">' + esc(res.tx_hash) + '</span>' + (res.block_height ? '<br><b>block:</b> #' + esc(res.block_height) : ''));
-    await refreshAccount();
-    setStatus('Transfer submitted.');
-  } catch (e) {
-    setStatus('Transfer failed: ' + e.message, true);
+  async function submitSigned(payload, gasLimit, resultEl, label) {
+    if (!wallet) { setStatus('Load a wallet first', true); return; }
+    try {
+      const acc = await call('get_account', { address: wallet.address });
+      const params = await buildSignedTx(wallet.seed, {
+        pubKey: wallet.pubKey,
+        sender: wallet.address,
+        nonce: acc.nonce,
+        gasLimit,
+        gasPrice: 1,
+        payload,
+      });
+      setStatus('Signing and submitting...');
+      const res = await call('submit_signed_transaction', params);
+      let html = '<span class="ok">Submitted.</span><br><b>tx_hash:</b> <span class="mono">' + esc(res.tx_hash) + '</span>';
+      if (res.block_height) html += '<br><b>block:</b> #' + esc(res.block_height);
+      else if (res.queued) html += '<br><span class="dim">queued — will be mined by the node</span>';
+      out(resultEl, html);
+      await refreshAccount();
+      setStatus(label + ' submitted.');
+    } catch (e) {
+      setStatus(label + ' failed: ' + e.message, true);
+    }
   }
-};
 
-$('btnCall').onclick = async () => {
-  if (!wallet) { setStatus('Load a wallet first', true); return; }
-  const contract = $('contractAddr').value.trim();
-  const method = $('contractMethod').value.trim();
-  const args = $('contractArgs').value.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
-  if (!/^[0-9a-f]{40}$/.test(contract)) { setStatus('Invalid contract address', true); return; }
-  if (!method) { setStatus('Missing method', true); return; }
-  try {
-    const acc = await rpc('get_account', { address: wallet.address });
-    if (acc.error) throw new Error(acc.error);
-    const params = await w.buildSignedTx(wallet.seed, {
-      pubKey: wallet.pubKey,
-      sender: wallet.address,
-      nonce: acc.nonce,
-      gasLimit: 100000,
-      gasPrice: 1,
-      payload: { type: 'call', contract, method, args }
-    });
-    setStatus('Signing and submitting...');
-    const res = await rpc('submit_signed_transaction', params);
-    if (res.error) throw new Error(res.error);
-    out($('contractResult'), '<span class="ok">Submitted.</span><br><b>tx_hash:</b> <span class="mono">' + esc(res.tx_hash) + '</span>' + (res.block_height ? '<br><b>block:</b> #' + esc(res.block_height) : ''));
-    await refreshAccount();
-    setStatus('Call submitted.');
-  } catch (e) {
-    setStatus('Call failed: ' + e.message, true);
+  $('btnTransfer').onclick = async () => {
+    const to = $('txTo').value.trim();
+    const amount = parseInt($('txAmount').value, 10);
+    if (!/^[0-9a-f]{40}$/.test(to)) { setStatus('Invalid recipient address', true); return; }
+    if (!(amount > 0)) { setStatus('Invalid amount', true); return; }
+    await submitSigned({ type: 'transfer', to, amount }, 21000, $('txResult'), 'Transfer');
+  };
+
+  $('btnDeploy').onclick = async () => {
+    const hex = $('deployBytecode').value.trim();
+    let bytecode;
+    try {
+      bytecode = hex2buf(hex);
+    } catch {
+      setStatus('Invalid bytecode hex', true);
+      return;
+    }
+    await submitSigned({ type: 'deploy', bytecode }, 100000, $('deployResult'), 'Deploy');
+  };
+
+  $('btnCall').onclick = async () => {
+    const contract = $('contractAddr').value.trim();
+    const method = $('contractMethod').value.trim();
+    const args = $('contractArgs').value.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+    if (!/^[0-9a-f]{40}$/.test(contract)) { setStatus('Invalid contract address', true); return; }
+    if (!method) { setStatus('Missing method', true); return; }
+    await submitSigned({ type: 'call', contract, method, args }, 100000, $('contractResult'), 'Call');
+  };
+
+  $('btnContractInfo').onclick = async () => {
+    try {
+      const res = await call('get_contract', { address: $('contractAddr').value.trim() });
+      out($('contractResult'), '<b>Contract</b><br>' + jsonBlock(res));
+    } catch (e) { setStatus('Failed: ' + e.message, true); }
+  };
+
+  $('btnContractStorage').onclick = async () => {
+    try {
+      const res = await call('get_contract_storage', { address: $('contractAddr').value.trim() });
+      let html = '<b>Storage</b><br>';
+      if (!res.storage || !res.storage.length) html += '<span class="dim">empty</span>';
+      else {
+        html += '<table><tr><th>key</th><th>value</th></tr>';
+        for (const e of res.storage) html += '<tr><td class="mono">' + esc(e.key) + '</td><td class="mono">' + esc(e.value) + '</td></tr>';
+        html += '</table>';
+      }
+      out($('contractResult'), html);
+    } catch (e) { setStatus('Failed: ' + e.message, true); }
+  };
+
+  // ---- explorer ------------------------------------------------------------
+  function statRows(rows) {
+    return rows.map(([k, v]) => '<div class="stat"><span class="label">' + esc(k) + '</span><span class="value">' + esc(v) + '</span></div>').join('');
   }
-};
 
-async function showTable(title, rows) {
-  let html = '<b>' + esc(title) + '</b><br>';
-  if (rows.length === 0) html += '<span class="dim">empty</span>';
-  html += '<table><tr>';
-  for (const k of Object.keys(rows[0] || {})) html += '<th>' + esc(k) + '</th>';
-  html += '</tr>';
-  for (const r of rows) {
-    html += '<tr>';
-    for (const v of Object.values(r)) html += '<td class="mono">' + esc(v) + '</td>';
+  function showTable(rows) {
+    if (!rows.length) return '<span class="dim">empty</span>';
+    let html = '<table><tr>';
+    for (const k of Object.keys(rows[0] || {})) html += '<th>' + esc(k) + '</th>';
     html += '</tr>';
+    for (const r of rows) {
+      html += '<tr>';
+      for (const v of Object.values(r)) html += '<td class="mono">' + esc(v) + '</td>';
+      html += '</tr>';
+    }
+    html += '</table>';
+    return html;
   }
-  html += '</table>';
-  return html;
-}
 
-$('btnContractInfo').onclick = async () => {
-  const addr = $('contractAddr').value.trim();
-  try {
-    const res = await rpc('get_contract', { address: addr });
-    out($('contractResult'), '<b>Contract</b><br>' + JSON.stringify(res, null, 2).split('\n').map(esc).join('<br>'));
-  } catch (e) { setStatus('Failed: ' + e.message, true); }
-};
+  async function refreshExplorerStatus() {
+    try {
+      const s = await call('get_status');
+      out($('explorerStatus'), statRows([
+        ['chain_id', s.chain_id],
+        ['height', s.height],
+        ['tip_hash', s.tip_hash],
+        ['validators', s.validators],
+        ['accounts', s.accounts],
+      ]));
+      return s;
+    } catch (e) {
+      out($('explorerStatus'), '<span class="error">' + esc(e.message) + '</span>');
+      return null;
+    }
+  }
 
-$('btnContractStorage').onclick = async () => {
-  const addr = $('contractAddr').value.trim();
-  try {
-    const res = await rpc('get_contract_storage', { address: addr });
-    if (res.error) throw new Error(res.error);
-    out($('contractResult'), await showTable('Storage (' + addr + ')', res.storage));
-  } catch (e) { setStatus('Failed: ' + e.message, true); }
-};
+  async function loadBlocks() {
+    try {
+      const s = await call('get_status');
+      const h = s.height;
+      const rows = [];
+      for (let i = h; i >= Math.max(0, h - 9); i--) {
+        const b = await call('get_block', { height: i });
+        if (!b.error) rows.push({ height: b.height, hash: b.hash.slice(0, 20) + '…', validator: b.validator.slice(0, 20) + '…', txs: b.transactions });
+      }
+      out($('blocks'), showTable(rows));
+    } catch (e) {
+      out($('blocks'), '<span class="error">' + esc(e.message) + '</span>');
+    }
+  }
 
-$('btnEvents').onclick = async () => {
-  try {
-    const res = await rpc('get_events', {});
-    out($('explorerResult'), await showTable('Events', res.events || []));
-  } catch (e) { setStatus('Failed: ' + e.message, true); }
-};
+  $('btnBlocks').onclick = loadBlocks;
 
-$('btnBlock').onclick = async () => {
-  const h = parseInt($('blockHeight').value, 10);
-  try {
-    const res = await rpc('get_block', { height: h });
-    out($('explorerResult'), '<b>Block #' + esc(h) + '</b><br>' + JSON.stringify(res, null, 2).split('\n').map(esc).join('<br>'));
-  } catch (e) { setStatus('Failed: ' + e.message, true); }
-};
+  $('btnBlock').onclick = async () => {
+    const h = parseInt($('blockHeight').value, 10);
+    if (Number.isNaN(h)) { setStatus('Enter a block height', true); return; }
+    try {
+      const res = await call('get_block', { height: h });
+      out($('blockDetail'), '<b>Block #' + esc(h) + '</b><br>' + jsonBlock(res));
+    } catch (e) { out($('blockDetail'), '<span class="error">' + esc(e.message) + '</span>'); }
+  };
 
-$('btnReceipt').onclick = async () => {
-  const txh = $('txHash').value.trim();
-  try {
-    const res = await rpc('get_receipt', { tx_hash: txh });
-    out($('explorerResult'), '<b>Receipt</b><br>' + JSON.stringify(res, null, 2).split('\n').map(esc).join('<br>'));
-  } catch (e) { setStatus('Failed: ' + e.message, true); }
-};
+  $('btnAccount').onclick = async () => {
+    try {
+      const res = await call('get_account', { address: $('accountAddr').value.trim() });
+      out($('accountDetail'), '<b>Account</b><br>' + jsonBlock(res));
+    } catch (e) { out($('accountDetail'), '<span class="error">' + esc(e.message) + '</span>'); }
+  };
 
-$('btnAccount').onclick = async () => {
-  const addr = $('accountAddr').value.trim();
-  try {
-    const res = await rpc('get_account', { address: addr });
-    out($('explorerResult'), '<b>Account</b><br>' + JSON.stringify(res, null, 2).split('\n').map(esc).join('<br>'));
-  } catch (e) { setStatus('Failed: ' + e.message, true); }
-};
+  $('btnEvents').onclick = async () => {
+    try {
+      const res = await call('get_events', {});
+      out($('events'), '<b>Events</b><br>' + showTable(res.events || []));
+    } catch (e) { out($('events'), '<span class="error">' + esc(e.message) + '</span>'); }
+  };
 
-refreshChainStatus();
+  $('btnReceipt').onclick = async () => {
+    try {
+      const res = await call('get_receipt', { tx_hash: $('txHash').value.trim() });
+      out($('receiptDetail'), '<b>Receipt</b><br>' + jsonBlock(res));
+    } catch (e) { out($('receiptDetail'), '<span class="error">' + esc(e.message) + '</span>'); }
+  };
+
+  $('btnPeers').onclick = async () => {
+    try {
+      const res = await call('get_peers', {});
+      let html = '<b>Peers</b><br>';
+      if (!res.peers || !res.peers.length) html += '<span class="dim">No peers connected</span>';
+      else html += showTable(res.peers.map((p) => ({ peer: p })));
+      out($('peers'), html);
+    } catch (e) { out($('peers'), '<span class="error">' + esc(e.message) + '</span>'); }
+  };
+
+  // ---- boot ----------------------------------------------------------------
+  setProvider('rpc');
+  activateTab(defaultTab);
+  if (defaultTab === 'explorer') {
+    refreshExplorerStatus();
+    loadBlocks();
+  }
+  refreshChainStatus();
 </script>
 </body>
 </html>

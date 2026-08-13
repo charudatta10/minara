@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.0)'
+        description: 'Release tag (e.g. v0.3.0)'
         required: true
 
 permissions:
@@ -20,16 +20,16 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
-            artifact: microchain-x86_64-unknown-linux-gnu
+            artifact: minara-x86_64-unknown-linux-gnu
           - target: x86_64-apple-darwin
             os: macos-latest
-            artifact: microchain-x86_64-apple-darwin
+            artifact: minara-x86_64-apple-darwin
           - target: x86_64-pc-windows-msvc
             os: windows-latest
-            artifact: microchain-x86_64-pc-windows-msvc.exe
+            artifact: minara-x86_64-pc-windows-msvc.exe
           - target: x86_64-pc-windows-gnu
             os: windows-latest
-            artifact: microchain-x86_64-pc-windows-gnu.exe
+            artifact: minara-x86_64-pc-windows-gnu.exe
 
     runs-on: ${{ matrix.os }}
     name: Build (${{ matrix.target }})
@@ -48,21 +48,61 @@ jobs:
 
       - name: Rename binary (Unix)
         if: runner.os != 'Windows'
-        run: cp target/${{ matrix.target }}/release/microchain ${{ matrix.artifact }}
+        run: cp target/${{ matrix.target }}/release/minara ${{ matrix.artifact }}
 
       - name: Rename binary (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Copy-Item "target\${{ matrix.target }}\release\microchain.exe" "${{ matrix.artifact }}"
+        run: Copy-Item "target\${{ matrix.target }}\release\minara.exe" "${{ matrix.artifact }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.artifact }}
+          if-no-files-found: error
+
+  wasm:
+    runs-on: ubuntu-latest
+    name: Build web app bundle
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Determine tag
+        id: tag
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            echo "version=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build minara.wasm
+        run: cargo build --release --target wasm32-unknown-unknown --no-default-features --features wasm --lib
+
+      - name: Refresh committed wasm
+        run: cp target/wasm32-unknown-unknown/release/minara.wasm web/minara.wasm
+
+      - name: Bundle web app
+        run: |
+          zip -r minara-${{ steps.tag.outputs.version }}-web.zip web/
+          ls -la minara-${{ steps.tag.outputs.version }}-web.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: minara-web
+          path: minara-${{ steps.tag.outputs.version }}-web.zip
+          if-no-files-found: error
 
   release:
-    needs: build
+    needs: [build, wasm]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
@@ -79,21 +119,31 @@ jobs:
             echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
           fi
 
+      - name: Write release notes
+        run: |
+          if [ -f RELEASE_NOTES.md ]; then
+            cp RELEASE_NOTES.md notes.md
+          else
+            cat > notes.md <<'EOF'
+            ## Minara ${{ steps.tag.outputs.version }}
+
+            Download the binary for your platform, or the web bundle to run the app in a browser:
+            - **Linux x86_64**: `minara-x86_64-unknown-linux-gnu`
+            - **macOS x86_64**: `minara-x86_64-apple-darwin`
+            - **Windows x86_64 (MSVC)**: `minara-x86_64-pc-windows-msvc.exe`
+            - **Windows x86_64 (GNU)**: `minara-x86_64-pc-windows-gnu.exe`
+            - **Web app**: `minara-${{ steps.tag.outputs.version }}-web.zip`
+
+            See [SPEC.md](https://github.com/${{ github.repository }}/blob/main/SPEC.md) for the consensus specification.
+            EOF
+          fi
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.version }}
           name: "Minara ${{ steps.tag.outputs.version }}"
-          body: |
-            ## Minara ${{ steps.tag.outputs.version }}
-
-            Download the binary for your platform:
-            - **Linux x86_64**: `microchain-x86_64-unknown-linux-gnu`
-            - **macOS x86_64**: `microchain-x86_64-apple-darwin`
-            - **Windows x86_64 (MSVC)**: `microchain-x86_64-pc-windows-msvc.exe`
-            - **Windows x86_64 (GNU)**: `microchain-x86_64-pc-windows-gnu.exe`
-
-            See [SPEC.md](https://github.com/${{ github.repository }}/blob/main/SPEC.md) for the consensus specification.
+          body_path: notes.md
           files: artifacts/**/*
           draft: false
           prerelease: false

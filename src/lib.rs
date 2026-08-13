@@ -15,6 +15,7 @@ pub mod blockchain;
 pub mod contracts;
 pub mod crypto;
 pub mod proto;
+pub mod rpc_core;
 pub mod state;
 pub mod vm;
 

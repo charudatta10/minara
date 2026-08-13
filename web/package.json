@@ -1,13 +1,17 @@
 {
   "name": "minara-web",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
-  "description": "Client-only Minara web wallet (browser + Node e2e test)",
+  "description": "Unified Minara web client: in-browser node, wallet, and explorer",
   "scripts": {
+    "test": "bun test",
     "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^1.4.0"
+  },
+  "devDependencies": {
+    "sql.js": "^1.10.3"
   }
 }
