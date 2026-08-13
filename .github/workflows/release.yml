@@ -124,18 +124,13 @@ jobs:
           if [ -f RELEASE_NOTES.md ]; then
             cp RELEASE_NOTES.md notes.md
           else
-            cat > notes.md <<'EOF'
-            ## Minara ${{ steps.tag.outputs.version }}
-
-            Download the binary for your platform, or the web bundle to run the app in a browser:
-            - **Linux x86_64**: `minara-x86_64-unknown-linux-gnu`
-            - **macOS x86_64**: `minara-x86_64-apple-darwin`
-            - **Windows x86_64 (MSVC)**: `minara-x86_64-pc-windows-msvc.exe`
-            - **Windows x86_64 (GNU)**: `minara-x86_64-pc-windows-gnu.exe`
-            - **Web app**: `minara-${{ steps.tag.outputs.version }}-web.zip`
-
-            See [SPEC.md](https://github.com/${{ github.repository }}/blob/main/SPEC.md) for the consensus specification.
-            EOF
+            printf '## Minara %s\n\n' "${{ steps.tag.outputs.version }}" > notes.md
+            printf 'Download the binary for your platform, or the web bundle to run the app in a browser:\n' >> notes.md
+            printf -- '- **Linux x86_64**: `minara-x86_64-unknown-linux-gnu`\n' >> notes.md
+            printf -- '- **macOS x86_64**: `minara-x86_64-apple-darwin`\n' >> notes.md
+            printf -- '- **Windows x86_64 (MSVC)**: `minara-x86_64-pc-windows-msvc.exe`\n' >> notes.md
+            printf -- '- **Windows x86_64 (GNU)**: `minara-x86_64-pc-windows-gnu.exe`\n' >> notes.md
+            printf -- '- **Web app**: `minara-%s-web.zip`\n' "${{ steps.tag.outputs.version }}" >> notes.md
           fi
 
       - name: Create GitHub Release
