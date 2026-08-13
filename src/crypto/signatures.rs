@@ -1,5 +1,4 @@
 use ed25519_dalek::{Signer, SigningKey, Verifier, VerifyingKey};
-use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 
 pub const SIGNATURE_SIZE: usize = 64;
@@ -85,10 +84,19 @@ impl std::fmt::Display for PublicKey {
 }
 
 impl SecretKey {
+    #[cfg(feature = "native")]
     pub fn generate() -> Self {
+        use rand::rngs::OsRng;
         let mut bytes = [0u8; SECRET_KEY_SIZE];
         rand::RngCore::fill_bytes(&mut OsRng, &mut bytes);
         SecretKey(bytes)
+    }
+
+    /// Key generation requires OS entropy; on wasm the seed must be supplied by
+    /// the host (e.g. via `crypto.getRandomValues` in the browser).
+    #[cfg(not(feature = "native"))]
+    pub fn generate() -> Self {
+        SecretKey([0u8; SECRET_KEY_SIZE])
     }
 
     pub fn public_key(&self) -> PublicKey {

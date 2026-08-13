@@ -4,7 +4,7 @@ use crate::blockchain::validation;
 use crate::crypto::hashing::Hash;
 use crate::crypto::signatures::SecretKey;
 use crate::crypto::Address;
-use crate::state::{SqliteStorage, State};
+use crate::state::{ChainStorage, State};
 use std::path::PathBuf;
 
 pub const CHAIN_ID: u64 = 1;
@@ -15,7 +15,7 @@ pub const DB_FILE: &str = "minara.db";
 
 pub struct Chain {
     pub state: State,
-    pub storage: SqliteStorage,
+    pub storage: Box<dyn ChainStorage>,
     pub height: u64,
     pub tip_hash: Hash,
     pub validators: Vec<Address>,
@@ -33,12 +33,21 @@ pub struct TxResult {
 }
 
 impl Chain {
+    /// Open the chain backed by the native SQLite database in the data dir.
+    #[cfg(feature = "native")]
     pub fn open() -> Result<Self, Box<dyn std::error::Error>> {
         let data_dir = data_dir();
         std::fs::create_dir_all(&data_dir)?;
         let db_path = data_dir.join(DB_FILE);
-        let storage = SqliteStorage::open(&db_path)?;
+        let storage = crate::state::SqliteStorage::open(&db_path)?;
+        Self::from_storage(Box::new(storage))
+    }
 
+    /// Build a chain on top of any storage backend (native SQLite or the wasm
+    /// sqlite-wasm bridge). Used by the browser node.
+    pub fn from_storage(
+        storage: Box<dyn ChainStorage>,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let state = storage.load_state().unwrap_or_default();
         let height = storage.get_latest_height()?.unwrap_or(0);
         let tip_hash = if height == 0 {
@@ -267,6 +276,32 @@ pub fn data_dir() -> PathBuf {
     PathBuf::from(home).join(DATA_DIR)
 }
 
+/// Create the genesis block and initial validator balance on any storage
+/// backend. Shared by the native `init_genesis` and the browser node.
+pub fn bootstrap(
+    storage: &mut dyn ChainStorage,
+    secret: &SecretKey,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if storage.get_latest_height()?.unwrap_or(0) > 0 {
+        return Err("Chain already initialized".into());
+    }
+
+    let validator = Address::from_public_key(&secret.public_key());
+
+    let mut state = State::new();
+    state.set_balance(&validator, INITIAL_BALANCE);
+
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+
+    let block = Block::genesis(validator, secret, timestamp);
+    storage.commit_block(&block, &state)?;
+
+    Ok(())
+}
+
+#[cfg(feature = "native")]
 pub fn init_genesis() -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = data_dir();
     if data_dir.join(DB_FILE).exists() {
@@ -276,17 +311,9 @@ pub fn init_genesis() -> Result<(), Box<dyn std::error::Error>> {
     let secret = SecretKey::generate();
     let validator = Address::from_public_key(&secret.public_key());
     let db_path = data_dir.join(DB_FILE);
-    let mut storage = SqliteStorage::open(&db_path)?;
+    let mut storage = crate::state::SqliteStorage::open(&db_path)?;
 
-    let mut state = State::new();
-    state.set_balance(&validator, INITIAL_BALANCE);
-
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)?
-        .as_secs();
-
-    let block = Block::genesis(validator, &secret, timestamp);
-    storage.commit_block(&block, &state)?;
+    bootstrap(&mut storage, &secret)?;
 
     println!("Genesis block created.");
     println!("Validator address: {}", validator);
@@ -299,6 +326,7 @@ pub fn init_genesis() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[cfg(feature = "native")]
 pub fn show_block(height: u64) -> Result<(), Box<dyn std::error::Error>> {
     let chain = Chain::open()?;
     match chain.get_block(height)? {
@@ -325,6 +353,7 @@ pub fn show_block(height: u64) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[cfg(feature = "native")]
 pub fn show_tx(hash_str: &str) -> Result<(), Box<dyn std::error::Error>> {
     let hash = Hash::from_hex(hash_str).ok_or("Invalid transaction hash")?;
     let chain = Chain::open()?;

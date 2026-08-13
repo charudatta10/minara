@@ -1,6 +1,6 @@
 pub mod discovery;
 pub mod gossip;
-pub mod protocol;
+pub use crate::proto as protocol;
 pub mod sync;
 
 use crate::blockchain::chain::Chain;

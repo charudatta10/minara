@@ -18,6 +18,7 @@ pub fn compile_lua_file(file_path: &str) -> Result<(), Box<dyn std::error::Error
     Ok(())
 }
 
+#[cfg(feature = "native")]
 pub fn contract_info(address: &str) -> Result<(), Box<dyn std::error::Error>> {
     let contract = Address::from_hex(address).ok_or("Invalid contract address")?;
     let chain = crate::blockchain::chain::Chain::open()?;
@@ -50,6 +51,7 @@ pub fn contract_info(address: &str) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[cfg(feature = "native")]
 pub fn contract_storage(address: &str) -> Result<(), Box<dyn std::error::Error>> {
     let contract = Address::from_hex(address).ok_or("Invalid contract address")?;
     let chain = crate::blockchain::chain::Chain::open()?;
@@ -83,6 +85,7 @@ pub fn contract_storage(address: &str) -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
+#[cfg(feature = "native")]
 pub fn contract_events(height: Option<u64>) -> Result<(), Box<dyn std::error::Error>> {
     let chain = crate::blockchain::chain::Chain::open()?;
     match height {
@@ -103,6 +106,7 @@ pub fn contract_events(height: Option<u64>) -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
+#[cfg(feature = "native")]
 fn print_events(events: &[(crate::crypto::Address, Vec<u8>)]) {
     for (address, data) in events {
         let mut items = Vec::new();
@@ -121,9 +125,13 @@ fn print_events(events: &[(crate::crypto::Address, Vec<u8>)]) {
     }
 }
 
+#[cfg(feature = "native")]
 use crate::blockchain::chain::Chain;
+#[cfg(feature = "native")]
 use crate::blockchain::transaction::{Payload, Transaction};
+#[cfg(feature = "native")]
 use crate::crypto::signatures::SecretKey;
+#[cfg(feature = "native")]
 use crate::crypto::Address;
 
 pub fn assemble(file_path: &str) -> Result<(), Box<dyn std::error::Error>> {
@@ -147,6 +155,7 @@ pub fn disassemble(file_path: &str) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[cfg(feature = "native")]
 pub fn deploy(file_path: &str) -> Result<(), Box<dyn std::error::Error>> {
     let bytecode = std::fs::read(file_path)?;
 
@@ -179,6 +188,7 @@ pub fn deploy(file_path: &str) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[cfg(feature = "native")]
 pub fn call(
     contract_addr: &str,
     method: &str,

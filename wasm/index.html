@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Minara — in-browser node</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --fg: #c9d1d9; --accent: #58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 ui-monospace, Consolas, monospace; background: var(--bg); color: var(--fg); }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 16px; align-items: baseline; }
+  header h1 { margin: 0; font-size: 18px; color: #fff; }
+  main { padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1200px; margin: 0 auto; }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  section h2 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+  label { display: block; margin: 8px 0 4px; font-size: 12px; color: #8b949e; }
+  input, textarea, button { font: inherit; background: #0d1117; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+  input, textarea { width: 100%; }
+  textarea { resize: vertical; }
+  button { cursor: pointer; background: #21262d; }
+  button:hover { background: #30363d; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: #238636; border-color: #238636; color: #fff; }
+  button.primary:hover { background: #2ea043; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  .row > * { flex: 1; }
+  .status-grid { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
+  .status-grid b { color: #8b949e; font-weight: normal; text-align: right; }
+  #log { height: 220px; overflow-y: auto; white-space: pre-wrap; font-size: 12px; color: #8b949e; }
+  .muted { color: #8b949e; font-size: 12px; }
+  .ok { color: #3fb950; }
+  .err { color: #f85149; }
+  .full { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Minara</h1>
+  <span class="muted">full node in the browser — TinyVM + consensus on sqlite-wasm + WebRTC</span>
+</header>
+<main>
+  <section>
+    <h2>Node</h2>
+    <label for="seed">Seed (32 bytes hex — your validator key)</label>
+    <div class="row">
+      <input id="seed" spellcheck="false" />
+      <button id="rollSeed">Random</button>
+      <button id="start" class="primary">Start node</button>
+    </div>
+    <label class="muted" for="validator"><input type="checkbox" id="validator" checked /> validator (produce empty blocks every 6s)</label>
+
+    <h2 style="margin-top:16px">Status</h2>
+    <div class="status-grid" id="status">Not started</div>
+  </section>
+
+  <section>
+    <h2>Send transaction</h2>
+    <p class="muted">Signs a transfer with your seed and submits it to the node (uses the wallet client from web/wallet.mjs).</p>
+    <label for="to">Recipient address (hex)</label>
+    <input id="to" spellcheck="false" placeholder="20-byte hex address" />
+    <label for="amount">Amount</label>
+    <input id="amount" type="number" value="10" />
+    <div class="row">
+      <button id="send">Sign + submit transfer</button>
+      <span id="sendResult" class="muted"></span>
+    </div>
+    <h2 style="margin-top:16px">Raw signed tx (JSON, optional)</h2>
+    <textarea id="rawTx" rows="4" spellcheck="false" placeholder='{"version":1,"sender":"..","pubkey":"..","nonce":0,"gas_limit":21000,"gas_price":1,"payload":{"type":"transfer","to":"..","amount":10},"signature":".."}'></textarea>
+    <button id="submitRaw">Submit raw tx</button>
+  </section>
+
+  <section class="full">
+    <h2>WebRTC peer link (manual signaling)</h2>
+    <p class="muted">Open this page in two browsers/tabs. In tab A press <b>Create offer</b>, paste the SDP into tab B and press <b>Accept offer</b>, then paste tab B's answer back into tab A and press <b>Accept answer</b>. Nodes then sync blocks over a data channel.</p>
+    <label for="sdp">SDP</label>
+    <textarea id="sdp" rows="6" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="createOffer">Create offer</button>
+      <button id="acceptOffer">Accept offer</button>
+      <button id="acceptAnswer">Accept answer</button>
+    </div>
+  </section>
+
+  <section class="full">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "@noble/hashes/blake3.js": "https://esm.sh/@noble/hashes@1.4.0/blake3.js",
+    "sql.js": "https://esm.sh/sql.js@1.10.3"
+  }
+}
+</script>
+
+<script type="module">
+  import { createSqlBridge, openDatabase, loadDatabase, persistDatabase } from './js/sqlite.mjs';
+  import { MinaraTransport } from './js/webrtc.mjs';
+  import { importWallet, buildSignedTx, buf2hex } from '../web/wallet.mjs';
+
+  const $ = (id) => document.getElementById(id);
+
+  const refs = { exports: null };
+  const transport = new MinaraTransport(refs, { onLog: (line) => log(line, '') });
+
+  let exports = null;
+  let db = null;
+
+  function alloc(str) {
+    const bytes = new TextEncoder().encode(str);
+    const ptr = exports.minara_alloc(bytes.length);
+    new Uint8Array(exports.memory.buffer, ptr, bytes.length).set(bytes);
+    return [ptr, bytes.length];
+  }
+
+  function callJson(fn, obj) {
+    const [ptr, len] = alloc(JSON.stringify(obj));
+    const ret = fn(ptr, len);
+    exports.minara_dealloc(ptr, len);
+    return ret;
+  }
+
+  function readOut(fn) {
+    const cap = 65536;
+    const ptr = exports.minara_alloc(cap);
+    const ret = fn(ptr, cap);
+    if (ret < 0) {
+      exports.minara_dealloc(ptr, cap);
+      throw new Error(`buffer too small (need ${-ret} bytes)`);
+    }
+    const text = new TextDecoder().decode(new Uint8Array(exports.memory.buffer, ptr, ret));
+    exports.minara_dealloc(ptr, cap);
+    return text;
+  }
+
+  function log(text, cls) {
+    const el = $('log');
+    const div = document.createElement('div');
+    if (cls) div.className = cls;
+    div.textContent = text;
+    el.appendChild(div);
+    el.scrollTop = el.scrollHeight;
+  }
+
+  async function refreshStatus() {
+    if (!exports) return;
+    let status;
+    try {
+      status = JSON.parse(readOut(exports.minara_node_status));
+    } catch {
+      $('status').textContent = 'node not ready';
+      return;
+    }
+    if (!status || !status.validator) {
+      $('status').textContent = 'Node not started';
+      return;
+    }
+    $('status').innerHTML = '';
+    const rows = [
+      ['height', status.height],
+      ['tip_hash', status.tip_hash],
+      ['accounts', status.accounts],
+      ['peers', status.peers],
+      ['validator (pubkey)', status.validator],
+      ['my address', status.account.address],
+      ['balance', status.account.balance],
+      ['nonce', status.account.nonce],
+    ];
+    for (const [k, v] of rows) {
+      const b = document.createElement('b');
+      b.textContent = k + ':';
+      const s = document.createElement('span');
+      s.textContent = v;
+      $('status').appendChild(b);
+      $('status').appendChild(s);
+    }
+  }
+
+  async function startNode() {
+    const seedHex = $('seed').value.trim();
+    if (!/^[0-9a-fA-F]{64}$/.test(seedHex)) {
+      log('Seed must be 64 hex chars (32 bytes)', 'err');
+      return;
+    }
+    const ret = callJson(exports.minara_node_init, {
+      seed_hex: seedHex.toLowerCase(),
+      is_validator: $('validator').checked,
+    });
+    if (ret !== 0) {
+      log('Node init failed', 'err');
+      return;
+    }
+    log('Node started: ' + seedHex, 'ok');
+    await refreshStatus();
+  }
+
+  async function sendTransfer() {
+    const seedHex = $('seed').value.trim();
+    const to = $('to').value.trim();
+    const amount = Number($('amount').value);
+    if (!/^[0-9a-fA-F]{40}$/.test(to)) {
+      log('Recipient must be a 20-byte hex address', 'err');
+      return;
+    }
+    const status = JSON.parse(readOut(exports.minara_node_status));
+    if (!status.account) { log('Start the node first', 'err'); return; }
+    const w = await importWallet(seedHex);
+    const tx = await buildSignedTx(seedHex, {
+      pubKey: w.pubKey,
+      sender: w.address,
+      nonce: status.account.nonce,
+      gasLimit: 21000,
+      gasPrice: 1,
+      payload: { type: 'transfer', to, amount },
+    });
+    $('rawTx').value = JSON.stringify(tx);
+    const ret = callJson(exports.minara_node_submit_tx, tx);
+    const el = $('sendResult');
+    if (ret === 0) { el.textContent = 'accepted'; el.className = 'ok'; }
+    else { el.textContent = 'rejected'; el.className = 'err'; }
+    log('submitted transfer ' + amount + ' to ' + to + (ret === 0 ? ' (ok)' : ' (rejected)'), ret === 0 ? 'ok' : 'err');
+  }
+
+  $('rollSeed').onclick = () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    $('seed').value = buf2hex(bytes);
+  };
+  $('start').onclick = startNode;
+  $('send').onclick = sendTransfer;
+  $('submitRaw').onclick = () => {
+    try {
+      const tx = JSON.parse($('rawTx').value);
+      const ret = callJson(exports.minara_node_submit_tx, tx);
+      log('raw tx submit: ' + (ret === 0 ? 'accepted' : 'rejected'), ret === 0 ? 'ok' : 'err');
+    } catch (e) {
+      log('raw tx: ' + e.message, 'err');
+    }
+  };
+
+  $('createOffer').onclick = async () => {
+    const sdp = await transport.createOffer();
+    $('sdp').value = sdp;
+    log('offer created — paste into the peer tab', 'ok');
+  };
+  $('acceptOffer').onclick = async () => {
+    try {
+      const sdp = await transport.acceptOffer($('sdp').value.trim());
+      $('sdp').value = sdp;
+      log('answer created — paste back into the offerer tab', 'ok');
+    } catch (e) {
+      log('acceptOffer: ' + e.message, 'err');
+    }
+  };
+  $('acceptAnswer').onclick = async () => {
+    try {
+      await transport.acceptAnswer($('sdp').value.trim());
+      log('peer connected', 'ok');
+    } catch (e) {
+      log('acceptAnswer: ' + e.message, 'err');
+    }
+  };
+
+  $('rollSeed').click();
+  $('status').textContent = 'loading minara.wasm…';
+
+  // --- boot ---
+  const bytes = await fetch('./minara.wasm').then((r) => r.arrayBuffer());
+  db = openDatabase(await loadDatabase());
+  const sqlBridge = createSqlBridge(refs, db);
+  const imports = transport.imports(sqlBridge);
+  const result = await WebAssembly.instantiate(bytes, imports);
+  refs.exports = result.instance.exports;
+  exports = refs.exports;
+  log('minara.wasm loaded (' + bytes.byteLength + ' bytes)', 'ok');
+
+  setInterval(async () => {
+    if (!exports) return;
+    try {
+      const statusText = readOut(exports.minara_node_pump);
+      const status = JSON.parse(statusText);
+      if (status.validator) refreshStatus();
+    } catch { /* node not initialized yet */ }
+    if (Math.random() < 0.25) await persistDatabase(db);
+  }, 1000);
+
+  refreshStatus();
+</script>
+</body>
+</html>

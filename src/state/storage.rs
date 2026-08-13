@@ -3,11 +3,14 @@ use crate::blockchain::transaction::Transaction;
 use crate::crypto::hashing::Hash;
 use crate::crypto::Address;
 use crate::state::State;
+#[cfg(feature = "native")]
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(feature = "native")]
+use std::path::PathBuf;
 
-const SCHEMA_VERSION: i64 = 1;
+pub(crate) const SCHEMA_VERSION: i64 = 1;
 
 #[derive(Debug, Clone)]
 pub struct Receipt {
@@ -19,6 +22,7 @@ pub struct Receipt {
 
 #[derive(Debug)]
 pub enum StorageError {
+    #[cfg(feature = "native")]
     Sqlite(rusqlite::Error),
     Io(std::io::Error),
     Corrupted(String),
@@ -27,6 +31,7 @@ pub enum StorageError {
 
 impl std::error::Error for StorageError {}
 
+#[cfg(feature = "native")]
 impl From<rusqlite::Error> for StorageError {
     fn from(e: rusqlite::Error) -> Self {
         StorageError::Sqlite(e)
@@ -42,6 +47,7 @@ impl From<std::io::Error> for StorageError {
 impl std::fmt::Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            #[cfg(feature = "native")]
             StorageError::Sqlite(e) => write!(f, "SQLite error: {}", e),
             StorageError::Io(e) => write!(f, "IO error: {}", e),
             StorageError::Corrupted(msg) => write!(f, "Corrupted: {}", msg),
@@ -50,7 +56,7 @@ impl std::fmt::Display for StorageError {
     }
 }
 
-const SCHEMA_SQL: &str = "
+pub(crate) const SCHEMA_SQL: &str = "
 CREATE TABLE IF NOT EXISTS metadata (
     key   TEXT PRIMARY KEY,
     value BLOB NOT NULL
@@ -121,11 +127,50 @@ CREATE INDEX IF NOT EXISTS idx_events_block ON events(block_height);
 CREATE INDEX IF NOT EXISTS idx_events_tx ON events(tx_hash);
 ";
 
+/// Abstraction over the persistent backing store so the chain can run both on
+/// the native node (rusqlite/SQLite) and in the browser (sqlite-wasm bridged
+/// through JS). All byte-level formats (blocks, transactions) are shared.
+pub trait ChainStorage: Send {
+    fn append_block(&mut self, block: &Block, transactions: &[Transaction])
+        -> Result<(), StorageError>;
+    fn commit_block(&mut self, block: &Block, state: &State) -> Result<(), StorageError>;
+    fn get_block_by_height(&self, height: u64) -> Result<Option<Block>, StorageError>;
+    fn get_latest_height(&self) -> Result<Option<u64>, StorageError>;
+    fn get_transaction(&self, hash: &Hash) -> Result<Option<Transaction>, StorageError>;
+    fn get_transactions_by_height(&self, height: u64) -> Result<Vec<Transaction>, StorageError>;
+    fn save_state(&mut self, state: &State) -> Result<(), StorageError>;
+    fn load_state(&self) -> Result<State, StorageError>;
+    fn set_metadata(&self, key: &str, value: &[u8]) -> Result<(), StorageError>;
+    fn get_metadata(&self, key: &str) -> Result<Option<Vec<u8>>, StorageError>;
+    fn save_receipt(
+        &self,
+        tx_hash: &Hash,
+        block_height: u64,
+        status: i64,
+        gas_used: u64,
+        data: &[u8],
+    ) -> Result<(), StorageError>;
+    fn save_events(
+        &self,
+        tx_hash: &Hash,
+        block_height: u64,
+        events: &[(Address, Vec<u8>)],
+    ) -> Result<(), StorageError>;
+    fn get_events_by_height(
+        &self,
+        block_height: u64,
+    ) -> Result<Vec<(Address, Vec<u8>)>, StorageError>;
+    fn get_receipt(&self, tx_hash: &Hash) -> Result<Option<Receipt>, StorageError>;
+    fn base_path(&self) -> &Path;
+}
+
+#[cfg(feature = "native")]
 pub struct SqliteStorage {
     conn: Connection,
     path: PathBuf,
 }
 
+#[cfg(feature = "native")]
 impl SqliteStorage {
     pub fn open(db_path: &Path) -> Result<Self, StorageError> {
         if let Some(parent) = db_path.parent() {
@@ -158,12 +203,15 @@ impl SqliteStorage {
 
         Ok(storage)
     }
+}
 
-    pub fn append_block(
+#[cfg(feature = "native")]
+impl ChainStorage for SqliteStorage {
+    fn append_block(
         &mut self,
         block: &Block,
-        _tx_hashes: &[Hash],
-    ) -> Result<u64, StorageError> {
+        _transactions: &[Transaction],
+    ) -> Result<(), StorageError> {
         let tx = self.conn.transaction()?;
         insert_block(&tx, block)?;
 
@@ -181,10 +229,10 @@ impl SqliteStorage {
         }
 
         tx.commit()?;
-        Ok(block.header.height)
+        Ok(())
     }
 
-    pub fn commit_block(&mut self, block: &Block, state: &State) -> Result<(), StorageError> {
+    fn commit_block(&mut self, block: &Block, state: &State) -> Result<(), StorageError> {
         let tx = self.conn.transaction()?;
 
         insert_block(&tx, block)?;
@@ -255,7 +303,7 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn get_block_by_height(&self, height: u64) -> Result<Option<Block>, StorageError> {
+    fn get_block_by_height(&self, height: u64) -> Result<Option<Block>, StorageError> {
         let row: Option<Vec<u8>> = self
             .conn
             .query_row(
@@ -273,7 +321,7 @@ impl SqliteStorage {
         }
     }
 
-    pub fn get_latest_height(&self) -> Result<Option<u64>, StorageError> {
+    fn get_latest_height(&self) -> Result<Option<u64>, StorageError> {
         let height: Option<i64> = self
             .conn
             .query_row("SELECT MAX(height) FROM blocks", [], |row| row.get(0))
@@ -281,7 +329,7 @@ impl SqliteStorage {
         Ok(height.map(|h| h as u64))
     }
 
-    pub fn get_transaction(&self, hash: &Hash) -> Result<Option<Transaction>, StorageError> {
+    fn get_transaction(&self, hash: &Hash) -> Result<Option<Transaction>, StorageError> {
         let row: Option<Vec<u8>> = self
             .conn
             .query_row(
@@ -299,7 +347,7 @@ impl SqliteStorage {
         }
     }
 
-    pub fn get_transactions_by_height(
+    fn get_transactions_by_height(
         &self,
         height: u64,
     ) -> Result<Vec<Transaction>, StorageError> {
@@ -318,7 +366,7 @@ impl SqliteStorage {
         Ok(txs)
     }
 
-    pub fn save_state(&mut self, state: &State) -> Result<(), StorageError> {
+    fn save_state(&mut self, state: &State) -> Result<(), StorageError> {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM accounts", [])?;
         tx.execute("DELETE FROM contracts", [])?;
@@ -363,7 +411,7 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn load_state(&self) -> Result<State, StorageError> {
+    fn load_state(&self) -> Result<State, StorageError> {
         let mut state = State::new();
 
         let mut stmt = self
@@ -422,7 +470,7 @@ impl SqliteStorage {
         Ok(state)
     }
 
-    pub fn set_metadata(&self, key: &str, value: &[u8]) -> Result<(), StorageError> {
+    fn set_metadata(&self, key: &str, value: &[u8]) -> Result<(), StorageError> {
         self.conn.execute(
             "INSERT OR REPLACE INTO metadata (key, value) VALUES (?1, ?2)",
             params![key, value],
@@ -430,7 +478,7 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn get_metadata(&self, key: &str) -> Result<Option<Vec<u8>>, StorageError> {
+    fn get_metadata(&self, key: &str) -> Result<Option<Vec<u8>>, StorageError> {
         Ok(self
             .conn
             .query_row(
@@ -441,7 +489,7 @@ impl SqliteStorage {
             .optional()?)
     }
 
-    pub fn save_receipt(
+    fn save_receipt(
         &self,
         tx_hash: &Hash,
         block_height: u64,
@@ -463,7 +511,7 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn save_events(
+    fn save_events(
         &self,
         tx_hash: &Hash,
         block_height: u64,
@@ -483,7 +531,7 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn get_events_by_height(
+    fn get_events_by_height(
         &self,
         block_height: u64,
     ) -> Result<Vec<(Address, Vec<u8>)>, StorageError> {
@@ -504,7 +552,7 @@ impl SqliteStorage {
         Ok(events)
     }
 
-    pub fn get_receipt(&self, tx_hash: &Hash) -> Result<Option<Receipt>, StorageError> {
+    fn get_receipt(&self, tx_hash: &Hash) -> Result<Option<Receipt>, StorageError> {
         Ok(self
             .conn
             .query_row(
@@ -522,11 +570,12 @@ impl SqliteStorage {
             .optional()?)
     }
 
-    pub fn base_path(&self) -> &Path {
+    fn base_path(&self) -> &Path {
         &self.path
     }
 }
 
+#[cfg(feature = "native")]
 fn insert_block(tx: &rusqlite::Transaction<'_>, block: &Block) -> Result<(), StorageError> {
     tx.execute(
         "INSERT OR REPLACE INTO blocks
@@ -548,7 +597,7 @@ fn insert_block(tx: &rusqlite::Transaction<'_>, block: &Block) -> Result<(), Sto
     Ok(())
 }
 
-pub fn load_all_blocks(storage: &SqliteStorage) -> Result<Vec<Block>, StorageError> {
+pub fn load_all_blocks(storage: &dyn ChainStorage) -> Result<Vec<Block>, StorageError> {
     let mut blocks = Vec::new();
     let mut height = 0u64;
     while let Some(block) = storage.get_block_by_height(height)? {
@@ -562,7 +611,7 @@ pub fn account_map(state: &State) -> BTreeMap<Address, crate::state::Account> {
     state.accounts().clone()
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 mod tests {
     use super::*;
     use crate::blockchain::transaction::Payload;

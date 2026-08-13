@@ -1,7 +1,6 @@
 use crate::blockchain::chain::Chain;
 use crate::blockchain::transaction::{Payload, Transaction};
 use crate::crypto::hashing::Hash;
-use crate::crypto::signatures::{PublicKey, Signature};
 use crate::crypto::Address;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -10,17 +9,6 @@ const MAX_REQUEST_SIZE: usize = 1024 * 1024;
 
 fn hex_bytes(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
-}
-
-fn hex_decode(hex: &str) -> Option<Vec<u8>> {
-    if !hex.len().is_multiple_of(2) {
-        return None;
-    }
-    let mut out = Vec::with_capacity(hex.len() / 2);
-    for i in (0..hex.len()).step_by(2) {
-        out.push(u8::from_str_radix(&hex[i..i + 2], 16).ok()?);
-    }
-    Some(out)
 }
 
 pub fn start_rpc_server(port: u16) -> Result<(), Box<dyn std::error::Error>> {
@@ -270,73 +258,7 @@ pub fn handle_request(body: &str) -> String {
 }
 
 fn build_signed_tx(params: &serde_json::Value) -> Result<Transaction, String> {
-    let version = params["version"].as_u64().unwrap_or(1) as u8;
-
-    let sender = Address::from_hex(params["sender"].as_str().unwrap_or(""))
-        .ok_or("Invalid sender address")?;
-    let pubkey =
-        PublicKey::from_hex(params["pubkey"].as_str().unwrap_or("")).ok_or("Invalid public key")?;
-    if Address::from_public_key(&pubkey) != sender {
-        return Err("Sender does not match public key".into());
-    }
-
-    let nonce = params["nonce"].as_u64().unwrap_or(0);
-    let gas_limit = params["gas_limit"].as_u64().unwrap_or(21_000);
-    let gas_price = params["gas_price"].as_u64().unwrap_or(1);
-
-    let payload = match params["payload"]["type"].as_str().unwrap_or("") {
-        "transfer" => {
-            let to = Address::from_hex(params["payload"]["to"].as_str().unwrap_or(""))
-                .ok_or("Invalid recipient address")?;
-            let amount = params["payload"]["amount"].as_u64().unwrap_or(0);
-            Payload::Transfer { to, amount }
-        }
-        "deploy" => {
-            let bytecode = hex_decode(params["payload"]["bytecode"].as_str().unwrap_or(""))
-                .ok_or("Invalid bytecode hex")?;
-            Payload::ContractDeploy { bytecode }
-        }
-        "call" => {
-            let contract =
-                Address::from_hex(params["payload"]["contract"].as_str().unwrap_or(""))
-                    .ok_or("Invalid contract address")?;
-            let method = params["payload"]["method"].as_str().unwrap_or("").to_string();
-            let args: Vec<Vec<u8>> = params["payload"]["args"]
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect::<Vec<String>>()
-                })
-                .unwrap_or_default()
-                .into_iter()
-                .map(|s| s.into_bytes())
-                .collect();
-            Payload::ContractCall {
-                contract,
-                method,
-                args,
-            }
-        }
-        _ => return Err("Invalid payload type".into()),
-    };
-
-    let signature = Signature::from_hex(params["signature"].as_str().unwrap_or(""))
-        .ok_or("Invalid signature hex")?;
-
-    let mut tx = Transaction {
-        version,
-        sender,
-        pubkey,
-        nonce,
-        gas_limit,
-        gas_price,
-        payload,
-        signature,
-        hash: Hash::zero(),
-    };
-    tx.hash = Hash::from_data(&tx.to_canonical_bytes());
-    Ok(tx)
+    Transaction::from_signed_json(params)
 }
 
 fn submit_signed_transaction(params: &serde_json::Value) -> serde_json::Value {

@@ -1,3 +1,7 @@
+//! Wire protocol shared by the native TCP transport and the wasm WebRTC
+//! transport. Messages are length-prefixed on TCP; WebRTC data channels
+//! preserve message boundaries, so there the payload alone is transmitted.
+
 use crate::blockchain::block::Block;
 use crate::blockchain::transaction::Transaction;
 use std::io::{self, Read, Write};
@@ -67,7 +71,9 @@ pub fn read_message<R: Read>(reader: &mut R) -> io::Result<Message> {
     deserialize_message(&payload)
 }
 
-fn serialize_message(msg: &Message) -> io::Result<Vec<u8>> {
+/// Serialize a [`Message`] to its wire payload (no length prefix). Used by
+/// transports that preserve message boundaries (WebRTC data channels).
+pub fn serialize_message(msg: &Message) -> io::Result<Vec<u8>> {
     let mut buf = Vec::new();
     match msg {
         Message::Hello {
@@ -134,7 +140,8 @@ fn serialize_message(msg: &Message) -> io::Result<Vec<u8>> {
     Ok(buf)
 }
 
-fn deserialize_message(payload: &[u8]) -> io::Result<Message> {
+/// Deserialize a [`Message`] from its wire payload (no length prefix).
+pub fn deserialize_message(payload: &[u8]) -> io::Result<Message> {
     if payload.is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "Empty message"));
     }
@@ -351,5 +358,22 @@ mod tests {
         let mut cursor = io::Cursor::new(data);
         let result = read_message(&mut cursor);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_serialize_deserialize_no_framing() {
+        let msg = Message::Status {
+            chain_id: 7,
+            height: 1234,
+        };
+        let bytes = serialize_message(&msg).unwrap();
+        let decoded = deserialize_message(&bytes).unwrap();
+        match decoded {
+            Message::Status { chain_id, height } => {
+                assert_eq!(chain_id, 7);
+                assert_eq!(height, 1234);
+            }
+            _ => panic!("Wrong type"),
+        }
     }
 }
