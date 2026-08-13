@@ -1,6 +1,7 @@
 use crate::blockchain::chain::Chain;
 use crate::blockchain::transaction::{Payload, Transaction};
 use crate::crypto::hashing::Hash;
+use crate::crypto::signatures::{PublicKey, Signature};
 use crate::crypto::Address;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -9,6 +10,17 @@ const MAX_REQUEST_SIZE: usize = 1024 * 1024;
 
 fn hex_bytes(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn hex_decode(hex: &str) -> Option<Vec<u8>> {
+    if hex.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(hex.len() / 2);
+    for i in (0..hex.len()).step_by(2) {
+        out.push(u8::from_str_radix(&hex[i..i + 2], 16).ok()?);
+    }
+    Some(out)
 }
 
 pub fn start_rpc_server(port: u16) -> Result<(), Box<dyn std::error::Error>> {
@@ -33,6 +45,14 @@ pub fn start_rpc_server(port: u16) -> Result<(), Box<dyn std::error::Error>> {
 fn handle_rpc_request(stream: std::net::TcpStream) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut content_length = 0;
+    let mut is_options = false;
+
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).is_ok()
+        && request_line.to_uppercase().starts_with("OPTIONS")
+    {
+        is_options = true;
+    }
 
     loop {
         let mut line = String::new();
@@ -48,6 +68,14 @@ fn handle_rpc_request(stream: std::net::TcpStream) {
         if line.to_lowercase().starts_with("content-length:") {
             content_length = line[15..].trim().parse().unwrap_or(0);
         }
+    }
+
+    if is_options {
+        let mut stream = stream;
+        let headers = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: 0\r\n\r\n";
+        stream.write_all(headers.as_bytes()).ok();
+        stream.flush().ok();
+        return;
     }
 
     let mut body = vec![0u8; content_length];
@@ -233,11 +261,110 @@ pub fn handle_request(body: &str) -> String {
                 Err(e) => serde_json::json!({"error": e}),
             }
         }
+        "submit_signed_transaction" => submit_signed_transaction(params),
         _ => serde_json::json!({"error": format!("Unknown method: {}", method)}),
     };
 
     serde_json::to_string(&result)
         .unwrap_or_else(|_| r#"{"error":"Serialization error"}"#.to_string())
+}
+
+fn build_signed_tx(params: &serde_json::Value) -> Result<Transaction, String> {
+    let version = params["version"].as_u64().unwrap_or(1) as u8;
+
+    let sender = Address::from_hex(params["sender"].as_str().unwrap_or(""))
+        .ok_or("Invalid sender address")?;
+    let pubkey =
+        PublicKey::from_hex(params["pubkey"].as_str().unwrap_or("")).ok_or("Invalid public key")?;
+    if Address::from_public_key(&pubkey) != sender {
+        return Err("Sender does not match public key".into());
+    }
+
+    let nonce = params["nonce"].as_u64().unwrap_or(0);
+    let gas_limit = params["gas_limit"].as_u64().unwrap_or(21_000);
+    let gas_price = params["gas_price"].as_u64().unwrap_or(1);
+
+    let payload = match params["payload"]["type"].as_str().unwrap_or("") {
+        "transfer" => {
+            let to = Address::from_hex(params["payload"]["to"].as_str().unwrap_or(""))
+                .ok_or("Invalid recipient address")?;
+            let amount = params["payload"]["amount"].as_u64().unwrap_or(0);
+            Payload::Transfer { to, amount }
+        }
+        "deploy" => {
+            let bytecode = hex_decode(params["payload"]["bytecode"].as_str().unwrap_or(""))
+                .ok_or("Invalid bytecode hex")?;
+            Payload::ContractDeploy { bytecode }
+        }
+        "call" => {
+            let contract =
+                Address::from_hex(params["payload"]["contract"].as_str().unwrap_or(""))
+                    .ok_or("Invalid contract address")?;
+            let method = params["payload"]["method"].as_str().unwrap_or("").to_string();
+            let args: Vec<Vec<u8>> = params["payload"]["args"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect::<Vec<String>>()
+                })
+                .unwrap_or_default()
+                .into_iter()
+                .map(|s| s.into_bytes())
+                .collect();
+            Payload::ContractCall {
+                contract,
+                method,
+                args,
+            }
+        }
+        _ => return Err("Invalid payload type".into()),
+    };
+
+    let signature = Signature::from_hex(params["signature"].as_str().unwrap_or(""))
+        .ok_or("Invalid signature hex")?;
+
+    let mut tx = Transaction {
+        version,
+        sender,
+        pubkey,
+        nonce,
+        gas_limit,
+        gas_price,
+        payload,
+        signature,
+        hash: Hash::zero(),
+    };
+    tx.hash = Hash::from_data(&tx.to_canonical_bytes());
+    Ok(tx)
+}
+
+fn submit_signed_transaction(params: &serde_json::Value) -> serde_json::Value {
+    let tx = match build_signed_tx(params) {
+        Ok(tx) => tx,
+        Err(e) => return serde_json::json!({"error": e}),
+    };
+
+    let mut chain = match Chain::open() {
+        Ok(c) => c,
+        Err(_) => return serde_json::json!({"error": "Chain not initialized"}),
+    };
+
+    if let Err(e) = chain.apply_transaction(&tx) {
+        return serde_json::json!({"error": e.to_string()});
+    }
+
+    let secret = match crate::wallet::get_default_wallet_secret() {
+        Ok(s) => s,
+        Err(_) => return serde_json::json!({"tx_hash": tx.hash().to_hex()}),
+    };
+    match chain.produce_block(vec![tx.clone()], &secret) {
+        Ok(block) => serde_json::json!({
+            "tx_hash": tx.hash().to_hex(),
+            "block_height": block.header.height
+        }),
+        Err(e) => serde_json::json!({"tx_hash": tx.hash().to_hex(), "block_error": e.to_string()}),
+    }
 }
 
 fn send_rpc_transaction(to: &str, amount: u64) -> Result<String, String> {
@@ -260,6 +387,13 @@ fn send_rpc_transaction(to: &str, amount: u64) -> Result<String, String> {
     );
 
     chain.apply_transaction(&tx).map_err(|e| e.to_string())?;
+
+    if let Ok(secret) = crate::wallet::get_default_wallet_secret() {
+        if let Ok(block) = chain.produce_block(vec![tx.clone()], &secret) {
+            return Ok(format!("{} (block #{})", tx.hash().to_hex(), block.header.height));
+        }
+    }
+
     let tx_hash = tx.hash().to_hex();
     Ok(tx_hash)
 }
@@ -328,5 +462,88 @@ mod tests {
             "response was: {}",
             response
         );
+    }
+
+    #[test]
+    fn test_submit_signed_transaction_builder() {
+        let secret = crate::crypto::signatures::SecretKey::generate();
+        let pubkey = secret.public_key();
+        let sender = Address::from_public_key(&pubkey);
+
+        let mut signing_data = vec![1u8];
+        signing_data.extend_from_slice(sender.as_bytes());
+        signing_data.extend_from_slice(pubkey.as_bytes());
+        signing_data.extend_from_slice(&0u64.to_le_bytes());
+        signing_data.extend_from_slice(&21000u64.to_le_bytes());
+        signing_data.extend_from_slice(&1u64.to_le_bytes());
+        signing_data.push(0);
+        signing_data.extend_from_slice(&[0u8; 19]);
+        signing_data.push(1);
+        signing_data.extend_from_slice(&100u64.to_le_bytes());
+        let signature = secret.sign(&signing_data);
+
+        let params = serde_json::json!({
+            "version": 1,
+            "sender": sender.to_hex(),
+            "pubkey": pubkey.to_hex(),
+            "nonce": 0,
+            "gas_limit": 21000,
+            "gas_price": 1,
+            "payload": {
+                "type": "transfer",
+                "to": "0000000000000000000000000000000000000001",
+                "amount": 100
+            },
+            "signature": signature.to_hex()
+        });
+
+        let tx = build_signed_tx(&params).expect("should build tx");
+        assert_eq!(tx.sender, sender);
+        assert_eq!(tx.nonce, 0);
+        assert!(tx.signature.verify(&pubkey, &tx.signing_data()));
+    }
+
+    #[test]
+    fn test_submit_signed_transaction_rejects_bad_input() {
+        let secret = crate::crypto::signatures::SecretKey::generate();
+        let pubkey = secret.public_key();
+        let sender = Address::from_public_key(&pubkey);
+
+        let params = serde_json::json!({
+            "version": 1,
+            "sender": sender.to_hex(),
+            "pubkey": pubkey.to_hex(),
+            "nonce": 0,
+            "gas_limit": 21000,
+            "gas_price": 1,
+            "payload": {"type": "transfer", "to": "0000000000000000000000000000000000000001", "amount": 1},
+            "signature": "zz"
+        });
+        assert!(build_signed_tx(&params).is_err());
+
+        let params = serde_json::json!({
+            "version": 1,
+            "sender": sender.to_hex(),
+            "pubkey": pubkey.to_hex(),
+            "nonce": 0,
+            "gas_limit": 21000,
+            "gas_price": 1,
+            "payload": {"type": "unknown"},
+            "signature": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        });
+        assert!(build_signed_tx(&params).is_err());
+
+        let wrong_sender = Address::from_hex("0000000000000000000000000000000000000001").unwrap();
+        let params = serde_json::json!({
+            "version": 1,
+            "sender": wrong_sender.to_hex(),
+            "pubkey": pubkey.to_hex(),
+            "nonce": 0,
+            "gas_limit": 21000,
+            "gas_price": 1,
+            "payload": {"type": "transfer", "to": "0000000000000000000000000000000000000002", "amount": 1},
+            "signature": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        });
+        assert!(build_signed_tx(&params).is_err());
     }
 }

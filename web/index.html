@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minara Web</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:monospace;background:#0a0a0a;color:#00ff41;padding:20px}
+h1{color:#00ff41;border-bottom:1px solid #00ff41;padding-bottom:10px;margin-bottom:20px}
+.container{max-width:960px;margin:0 auto}
+.card{background:#111;border:1px solid #333;padding:15px;margin:10px 0;border-radius:4px}
+.card h2{color:#00cc33;font-size:14px;margin-bottom:10px}
+label{display:inline-block;color:#888;min-width:110px}
+input,select{background:#1a1a1a;color:#00ff41;border:1px solid #333;padding:8px;font-family:monospace;margin:3px 0;width:100%}
+input[type=checkbox]{width:auto}
+button{background:#00ff41;color:#000;border:none;padding:8px 16px;cursor:pointer;font-family:monospace;font-weight:bold;margin:5px 5px 5px 0}
+button:hover{background:#00cc33}
+button.secondary{background:#333;color:#00ff41}
+button.secondary:hover{background:#444}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+.field{margin:6px 0}
+.mono{word-break:break-all}
+.info{background:#0d1a0d;border:1px solid #1f3d1f;padding:8px;margin:4px 0;font-size:12px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:6px;border-bottom:1px solid #222;font-size:12px}
+th{color:#00cc33}
+.error{color:#ff4141}
+.ok{color:#00ff41}
+.dim{color:#666}
+#statusLine{position:fixed;bottom:0;left:0;right:0;background:#111;border-top:1px solid #333;padding:8px 20px;font-size:12px}
+#statusLine.error{color:#ff4141}
+#statusLine.ok{color:#00ff41}
+.danger{background:#ff4141}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Minara Web — client-only wallet</h1>
+<p class="dim">No backend. Keys are generated and signed entirely in your browser (WebCrypto Ed25519). Connect to any Minara RPC node.</p>
+
+<div class="card">
+  <h2>RPC Node</h2>
+  <div class="row">
+    <input id="rpcUrl" value="http://127.0.0.1:8732" placeholder="http://host:port">
+    <button id="btnConnect">Connect</button>
+  </div>
+  <div id="chainStatus" class="info">Not connected.</div>
+</div>
+
+<div class="card">
+  <h2>Wallet</h2>
+  <div class="row">
+    <button id="btnGenWallet">Generate new wallet</button>
+    <button id="btnImportWallet" class="secondary">Import from seed hex</button>
+  </div>
+  <div class="field">
+    <input id="seedHex" placeholder="64 hex chars (private seed, keep secret)">
+  </div>
+  <div id="walletInfo" class="info">No wallet loaded.</div>
+  <div class="row">
+    <button id="btnRefreshAccount" class="secondary">Refresh balance</button>
+    <label style="min-width:0">balance: <span id="balance">-</span></label>
+    <label style="min-width:0">nonce: <span id="nonce">-</span></label>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Transfer</h2>
+  <div class="field"><input id="txTo" placeholder="recipient address (40 hex chars)"></div>
+  <div class="field"><input id="txAmount" type="number" min="1" value="1" placeholder="amount"></div>
+  <button id="btnTransfer">Sign &amp; submit transfer</button>
+  <div id="txResult" class="info"></div>
+</div>
+
+<div class="card">
+  <h2>Contract</h2>
+  <div class="field"><input id="contractAddr" placeholder="contract address (40 hex chars)"></div>
+  <div class="row">
+    <input id="contractMethod" placeholder="method name, e.g. greet">
+    <input id="contractArgs" placeholder="args, comma separated, e.g. world">
+  </div>
+  <div class="row">
+    <button id="btnCall">Sign &amp; submit call</button>
+    <button id="btnContractInfo" class="secondary">Info</button>
+    <button id="btnContractStorage" class="secondary">Storage</button>
+  </div>
+  <div id="contractResult" class="info"></div>
+</div>
+
+<div class="card">
+  <h2>Explorer</h2>
+  <div class="row">
+    <button id="btnEvents">Events</button>
+    <input id="blockHeight" type="number" min="1" placeholder="block height">
+    <button id="btnBlock" class="secondary">Block</button>
+    <input id="txHash" placeholder="tx hash (64 hex chars)">
+    <button id="btnReceipt" class="secondary">Receipt</button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <input id="accountAddr" placeholder="account address (40 hex chars)">
+    <button id="btnAccount" class="secondary">Account</button>
+  </div>
+  <div id="explorerResult" class="info"></div>
+</div>
+
+<div id="statusLine">Ready.</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "@noble/hashes/blake3.js": "https://esm.sh/@noble/hashes@1.4.0/blake3.js"
+  }
+}
+</script>
+<script type="module">
+import * as w from './wallet.mjs';
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $('statusLine');
+
+function setStatus(msg, isErr) {
+  statusEl.textContent = msg;
+  statusEl.className = isErr ? 'error' : 'ok';
+}
+
+function out(el, html) {
+  el.innerHTML = html;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+}
+
+async function rpc(method, params) {
+  const res = await fetch($('rpcUrl').value, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ method, params: params || {} })
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+let wallet = null;
+
+async function refreshChainStatus() {
+  try {
+    const s = await rpc('get_status');
+    out($('chainStatus'), [
+      '<b>chain_id:</b> ' + esc(s.chain_id),
+      '<b>height:</b> ' + esc(s.height),
+      '<b>tip:</b> ' + esc(s.tip_hash),
+      '<b>accounts:</b> ' + esc(s.accounts)
+    ].join('<br>'));
+    setStatus('Connected. height=' + s.height);
+  } catch (e) {
+    out($('chainStatus'), '<span class="error">' + esc(e.message) + '</span>');
+    setStatus('Connection failed: ' + e.message, true);
+  }
+}
+
+async function refreshAccount() {
+  if (!wallet) { setStatus('Load a wallet first', true); return; }
+  try {
+    const acc = await rpc('get_account', { address: wallet.address });
+    if (acc.error) { out($('walletInfo'), '<span class="error">' + esc(acc.error) + '</span>'); return; }
+    $('balance').textContent = acc.balance;
+    $('nonce').textContent = acc.nonce;
+    setStatus('Account refreshed.');
+  } catch (e) {
+    setStatus('Failed: ' + e.message, true);
+  }
+}
+
+function showWallet() {
+  if (!wallet) return;
+  $('seedHex').value = wallet.seedHex;
+  out($('walletInfo'), [
+    '<b>address:</b> <span class="mono">' + esc(wallet.address) + '</span>',
+    '<b>pubkey:</b> <span class="mono">' + esc(wallet.pubKeyHex) + '</span>'
+  ].join('<br>'));
+}
+
+$('btnGenWallet').onclick = async () => {
+  wallet = await w.newWallet();
+  showWallet();
+  await refreshAccount();
+  setStatus('Wallet generated.');
+};
+
+$('btnImportWallet').onclick = async () => {
+  try {
+    wallet = await w.importWallet($('seedHex').value.trim());
+    showWallet();
+    await refreshAccount();
+    setStatus('Wallet imported.');
+  } catch (e) {
+    setStatus('Import failed: ' + e.message, true);
+  }
+};
+
+$('btnRefreshAccount').onclick = refreshAccount;
+$('btnConnect').onclick = refreshChainStatus;
+
+$('btnTransfer').onclick = async () => {
+  if (!wallet) { setStatus('Load a wallet first', true); return; }
+  const to = $('txTo').value.trim();
+  const amount = parseInt($('txAmount').value, 10);
+  if (!/^[0-9a-f]{40}$/.test(to)) { setStatus('Invalid recipient address', true); return; }
+  if (!(amount > 0)) { setStatus('Invalid amount', true); return; }
+  try {
+    const acc = await rpc('get_account', { address: wallet.address });
+    if (acc.error) throw new Error(acc.error);
+    const nonce = acc.nonce;
+    const params = await w.buildSignedTx(wallet.seed, {
+      pubKey: wallet.pubKey,
+      sender: wallet.address,
+      nonce,
+      gasLimit: 21000,
+      gasPrice: 1,
+      payload: { type: 'transfer', to, amount }
+    });
+    setStatus('Signing and submitting...');
+    const res = await rpc('submit_signed_transaction', params);
+    if (res.error) throw new Error(res.error);
+    out($('txResult'), '<span class="ok">Submitted.</span><br><b>tx_hash:</b> <span class="mono">' + esc(res.tx_hash) + '</span>' + (res.block_height ? '<br><b>block:</b> #' + esc(res.block_height) : ''));
+    await refreshAccount();
+    setStatus('Transfer submitted.');
+  } catch (e) {
+    setStatus('Transfer failed: ' + e.message, true);
+  }
+};
+
+$('btnCall').onclick = async () => {
+  if (!wallet) { setStatus('Load a wallet first', true); return; }
+  const contract = $('contractAddr').value.trim();
+  const method = $('contractMethod').value.trim();
+  const args = $('contractArgs').value.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+  if (!/^[0-9a-f]{40}$/.test(contract)) { setStatus('Invalid contract address', true); return; }
+  if (!method) { setStatus('Missing method', true); return; }
+  try {
+    const acc = await rpc('get_account', { address: wallet.address });
+    if (acc.error) throw new Error(acc.error);
+    const params = await w.buildSignedTx(wallet.seed, {
+      pubKey: wallet.pubKey,
+      sender: wallet.address,
+      nonce: acc.nonce,
+      gasLimit: 100000,
+      gasPrice: 1,
+      payload: { type: 'call', contract, method, args }
+    });
+    setStatus('Signing and submitting...');
+    const res = await rpc('submit_signed_transaction', params);
+    if (res.error) throw new Error(res.error);
+    out($('contractResult'), '<span class="ok">Submitted.</span><br><b>tx_hash:</b> <span class="mono">' + esc(res.tx_hash) + '</span>' + (res.block_height ? '<br><b>block:</b> #' + esc(res.block_height) : ''));
+    await refreshAccount();
+    setStatus('Call submitted.');
+  } catch (e) {
+    setStatus('Call failed: ' + e.message, true);
+  }
+};
+
+async function showTable(title, rows) {
+  let html = '<b>' + esc(title) + '</b><br>';
+  if (rows.length === 0) html += '<span class="dim">empty</span>';
+  html += '<table><tr>';
+  for (const k of Object.keys(rows[0] || {})) html += '<th>' + esc(k) + '</th>';
+  html += '</tr>';
+  for (const r of rows) {
+    html += '<tr>';
+    for (const v of Object.values(r)) html += '<td class="mono">' + esc(v) + '</td>';
+    html += '</tr>';
+  }
+  html += '</table>';
+  return html;
+}
+
+$('btnContractInfo').onclick = async () => {
+  const addr = $('contractAddr').value.trim();
+  try {
+    const res = await rpc('get_contract', { address: addr });
+    out($('contractResult'), '<b>Contract</b><br>' + JSON.stringify(res, null, 2).split('\n').map(esc).join('<br>'));
+  } catch (e) { setStatus('Failed: ' + e.message, true); }
+};
+
+$('btnContractStorage').onclick = async () => {
+  const addr = $('contractAddr').value.trim();
+  try {
+    const res = await rpc('get_contract_storage', { address: addr });
+    if (res.error) throw new Error(res.error);
+    out($('contractResult'), await showTable('Storage (' + addr + ')', res.storage));
+  } catch (e) { setStatus('Failed: ' + e.message, true); }
+};
+
+$('btnEvents').onclick = async () => {
+  try {
+    const res = await rpc('get_events', {});
+    out($('explorerResult'), await showTable('Events', res.events || []));
+  } catch (e) { setStatus('Failed: ' + e.message, true); }
+};
+
+$('btnBlock').onclick = async () => {
+  const h = parseInt($('blockHeight').value, 10);
+  try {
+    const res = await rpc('get_block', { height: h });
+    out($('explorerResult'), '<b>Block #' + esc(h) + '</b><br>' + JSON.stringify(res, null, 2).split('\n').map(esc).join('<br>'));
+  } catch (e) { setStatus('Failed: ' + e.message, true); }
+};
+
+$('btnReceipt').onclick = async () => {
+  const txh = $('txHash').value.trim();
+  try {
+    const res = await rpc('get_receipt', { tx_hash: txh });
+    out($('explorerResult'), '<b>Receipt</b><br>' + JSON.stringify(res, null, 2).split('\n').map(esc).join('<br>'));
+  } catch (e) { setStatus('Failed: ' + e.message, true); }
+};
+
+$('btnAccount').onclick = async () => {
+  const addr = $('accountAddr').value.trim();
+  try {
+    const res = await rpc('get_account', { address: addr });
+    out($('explorerResult'), '<b>Account</b><br>' + JSON.stringify(res, null, 2).split('\n').map(esc).join('<br>'));
+  } catch (e) { setStatus('Failed: ' + e.message, true); }
+};
+
+refreshChainStatus();
+</script>
+</body>
+</html>
