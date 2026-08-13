@@ -21,10 +21,27 @@ export function hex2buf(hex) {
   return out;
 }
 
+function base64urlToBytes(s) {
+  const b64 = s.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+// Ed25519 private keys are imported as PKCS#8 DER (RFC 8032 section 5.5):
+// SEQUENCE { INTEGER 0, SEQUENCE { OID 1.3.101.112 }, OCTET STRING { seed } }
+function wrapSeedInPkcs8(seed) {
+  const der = new Uint8Array(48);
+  der.set([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20], 0);
+  der.set(seed, 16);
+  return der;
+}
+
 export async function derivePubKey(seed) {
-  const key = await crypto.subtle.importKey('raw', seed, ALGO, true, ['sign']);
-  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', key));
-  return { key, pubKey: pub };
+  const key = await crypto.subtle.importKey('pkcs8', wrapSeedInPkcs8(seed), ALGO, true, ['sign']);
+  const jwk = await crypto.subtle.exportKey('jwk', key);
+  const pubKey = base64urlToBytes(jwk.x);
+  return { key, pubKey };
 }
 
 export function deriveAddress(pubKey) {

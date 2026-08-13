@@ -10,6 +10,7 @@ mod rpc;
 mod state;
 mod vm;
 mod wallet;
+mod web;
 
 use std::env;
 use std::process;
@@ -25,6 +26,7 @@ fn main() {
         "node" => cli_node(&args),
         "dev" => cli_dev(),
         "rpc-server" => cli_rpc_server(&args),
+        "web" => cli_web(&args),
         "status" => cli_status(),
         "wallet" => cli_wallet(&args),
         "send" => cli_send(&args),
@@ -47,6 +49,7 @@ fn print_usage() {
     eprintln!("  node [--validator] [--peer ADDR]  Start the node");
     eprintln!("  dev [--port N]                    Start devnet (node + RPC)");
     eprintln!("  rpc-server [port]                 Start JSON-RPC server");
+    eprintln!("  web [port]                        Serve client-only web wallet (default 8080)");
     eprintln!("  status                            Show chain status");
     eprintln!("  wallet new                        Create a new wallet");
     eprintln!("  wallet list                       List all wallets");
@@ -106,6 +109,17 @@ fn cli_dev() {
     }
     println!("Minara devnet starting...");
     if let Err(e) = rpc::start_rpc_server(8732) {
+        eprintln!("Error: {}", e);
+        process::exit(1);
+    }
+}
+
+fn cli_web(args: &[String]) {
+    let port: u16 = args
+        .get(2)
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(8080);
+    if let Err(e) = web::start_web_server(port) {
         eprintln!("Error: {}", e);
         process::exit(1);
     }

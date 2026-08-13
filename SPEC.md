@@ -341,6 +341,31 @@ Maximum message size: 1 MiB
 - New blocks are broadcast to all connected peers
 - Peers validate and extend their chain
 
+### JSON-RPC API
+
+Nodes expose an HTTP JSON-RPC-style API (`POST`, `Content-Type: application/json`,
+CORS enabled). Request body: `{"method": "...", "params": {...}}`.
+
+| Method | Params | Description |
+|--------|--------|-------------|
+| `get_status` | — | chain_id, height, tip_hash, validators, accounts |
+| `get_block` | `height` | block header |
+| `get_account` | `address` | balance, nonce |
+| `get_contract` | `address` | code_size, code_hash |
+| `get_contract_storage` | `address` | key/value hex entries |
+| `get_events` | `height`? | events (all blocks if height omitted) |
+| `get_receipt` | `tx_hash` | block_height, status, gas_used, data |
+| `get_peers` | — | peer list |
+| `call_contract` | `address`, `method`, `args` | local call using node wallet |
+| `send_transaction` | `to`, `amount` | server-signed transfer |
+| `submit_signed_transaction` | signed tx | verify + apply + produce block |
+
+`submit_signed_transaction` accepts a fully client-signed transaction so nodes never
+need to hold client keys. Payload types: `transfer` (`to`, `amount`), `deploy`
+(`bytecode` hex), `call` (`contract`, `method`, `args[]`). The node rejects any
+transaction where `sender != blake3(pubkey)[0..20]` and any transaction whose Ed25519
+signature does not verify against `signing_data` (§5).
+
 ## 9. Gas Economics
 
 - Gas is paid in native tokens
