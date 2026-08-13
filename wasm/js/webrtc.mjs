@@ -30,6 +30,7 @@ export class MinaraTransport {
         minara_js_net_send: (p, l) => self.send(p, l),
         minara_js_net_recv: (p, c) => self.recv(p, c),
         minara_js_log: (p, l) => self.log(p, l),
+        minara_js_now: () => BigInt(Math.floor(Date.now() / 1000)),
       },
     };
   }

@@ -13,6 +13,27 @@ pub const INITIAL_BALANCE: u64 = 1_000_000_000;
 pub const DATA_DIR: &str = ".minara";
 pub const DB_FILE: &str = "minara.db";
 
+#[cfg(feature = "wasm")]
+#[link(wasm_import_module = "minara")]
+extern "C" {
+    fn minara_js_now() -> u64;
+}
+
+#[cfg(not(feature = "wasm"))]
+pub(crate) fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// `wasm32-unknown-unknown` has no wall clock; the host page supplies the
+/// unix timestamp through the `minara` import `minara_js_now`.
+#[cfg(feature = "wasm")]
+pub(crate) fn now_secs() -> u64 {
+    unsafe { minara_js_now() }
+}
+
 pub struct Chain {
     pub state: State,
     pub storage: Box<dyn ChainStorage>,
@@ -181,9 +202,7 @@ impl Chain {
     ) -> Result<Block, Box<dyn std::error::Error>> {
         let validator = Address::from_public_key(&secret.public_key());
         let state_root = self.state.compute_state_root();
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_secs();
+        let timestamp = now_secs();
 
         let block = Block::new(
             self.height + 1,
@@ -291,9 +310,7 @@ pub fn bootstrap(
     let mut state = State::new();
     state.set_balance(&validator, INITIAL_BALANCE);
 
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)?
-        .as_secs();
+    let timestamp = now_secs();
 
     let block = Block::genesis(validator, secret, timestamp);
     storage.commit_block(&block, &state)?;

@@ -103,7 +103,7 @@
 
   const $ = (id) => document.getElementById(id);
 
-  const refs = { exports: null };
+  const refs = { memory: null };
   const transport = new MinaraTransport(refs, { onLog: (line) => log(line, '') });
 
   let exports = null;
@@ -272,8 +272,8 @@
   const sqlBridge = createSqlBridge(refs, db);
   const imports = transport.imports(sqlBridge);
   const result = await WebAssembly.instantiate(bytes, imports);
-  refs.exports = result.instance.exports;
-  exports = refs.exports;
+  refs.memory = result.instance.exports.memory;
+  exports = result.instance.exports;
   log('minara.wasm loaded (' + bytes.byteLength + ' bytes)', 'ok');
 
   setInterval(async () => {

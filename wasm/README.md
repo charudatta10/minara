@@ -59,6 +59,7 @@ And imports from a JS import module named `minara`:
 | `minara_js_net_send(data, len)` | enqueue one outbound wire frame for all peers |
 | `minara_js_net_recv(out, cap)` | pop one inbound wire frame (0 = none) |
 | `minara_js_log(ptr, len)` | route a Rust log line to the console |
+| `minara_js_now() -> u64` | unix seconds — `wasm32-unknown-unknown` has no wall clock |
 
 The JS glue lives in `wasm/js/`:
 
@@ -76,6 +77,25 @@ The JS glue lives in `wasm/js/`:
 Because `SecretKey::generate()` returns zeros on wasm (no OS RNG), the host page
 supplies the seed from `crypto.getRandomValues` in the init JSON. Never reuse a
 browser-generated key for mainnet assets.
+
+## Testing
+
+The wasm node and the WebRTC transport are covered by a Bun test suite that
+loads the real `minara.wasm` (sql.js + a mocked `RTCPeerConnection`):
+
+```sh
+cd wasm
+npm install          # dev deps: bun script, sql.js, @noble/hashes
+bun test
+```
+
+`test/node.test.mjs` boots the compiled wasm in-process and drives
+`minara_node_init` / `minara_node_submit_tx` / `minara_node_pump` against a real
+sql.js database, asserting genesis creation, address derivation parity with the
+JS wallet, tx acceptance/rejection, validator block production (6s interval),
+and persistence across restart. `test/offer.test.mjs` verifies the manual SDP
+offer/answer handshake and the net send/recv frame queue with a fake
+`RTCPeerConnection`.
 
 ## Notes and limitations
 

@@ -24,9 +24,17 @@ let SQL = null;
 
 async function initSql() {
   if (!SQL) {
-    SQL = await initSqlJs({
-      locateFile: (f) => (f.endsWith('.wasm') ? WASM_URL : `https://esm.sh/sql.js@${SQLITE_VERSION}/dist/${f}`),
-    });
+    const isNode = typeof process !== 'undefined' && process.versions && process.versions.node;
+    SQL = await initSqlJs(
+      isNode
+        ? {}
+        : {
+            locateFile: (f) =>
+              f.endsWith('.wasm')
+                ? WASM_URL
+                : `https://esm.sh/sql.js@${SQLITE_VERSION}/dist/${f}`,
+          },
+    );
   }
   return SQL;
 }
@@ -92,7 +100,7 @@ export function createSqlBridge(wasmExports, db) {
         const rows = result.length ? result[0].values : [];
         resp = JSON.stringify({ ok: true, rows: rows.map((r) => r.map(encodeCell)) });
       } else {
-        db.run(req.sql, bind);
+        db.exec(req.sql, bind);
         resp = JSON.stringify({ ok: true });
       }
       const out = enc.encode(resp);

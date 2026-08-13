@@ -55,11 +55,14 @@ fn log_msg(msg: &str) {
     }
 }
 
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        log_msg(&format!("[minara-panic] {}", info));
+    }));
+}
+
 fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    crate::blockchain::chain::now_secs()
 }
 
 fn broadcast(msg: &Message) {
@@ -255,6 +258,7 @@ pub extern "C" fn minara_dealloc(ptr: *mut u8, len: usize) {
 /// Returns 0 on success, -1 on failure.
 #[no_mangle]
 pub extern "C" fn minara_node_init(req: *const u8, len: usize) -> i32 {
+    install_panic_hook();
     let bytes = unsafe { std::slice::from_raw_parts(req, len) };
     let Ok(json): Result<serde_json::Value, _> = serde_json::from_slice(bytes) else {
         return -1;

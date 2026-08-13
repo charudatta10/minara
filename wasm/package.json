@@ -1,0 +1,13 @@
+{
+  "name": "minara-wasm",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@noble/hashes": "^1.4.0",
+    "sql.js": "^1.10.3"
+  }
+}
