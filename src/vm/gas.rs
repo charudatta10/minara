@@ -5,6 +5,8 @@ pub const GAS_STORAGE_READ: u64 = 200;
 pub const GAS_STORAGE_WRITE: u64 = 5000;
 pub const GAS_HASH: u64 = 30;
 pub const GAS_VERIFY: u64 = 1500;
+pub const GAS_ZK_COMMIT: u64 = 5000;
+pub const GAS_ZK_VERIFY: u64 = 50000;
 pub const GAS_CALL: u64 = 4000;
 pub const GAS_CREATE: u64 = 32000;
 pub const GAS_TRANSFER: u64 = 9000;
@@ -31,6 +33,8 @@ pub fn gas_cost(opcode: Opcode) -> u64 {
         Opcode::TRANSFER => GAS_TRANSFER,
         Opcode::HASH => GAS_HASH,
         Opcode::VERIFY => GAS_VERIFY,
+        Opcode::PEDERSEN_COMMIT => GAS_ZK_COMMIT,
+        Opcode::ZK_RANGEPROOF => GAS_ZK_VERIFY,
         Opcode::EMIT => GAS_LOG,
         Opcode::MEMCOPY => GAS_MEMCOPY,
         Opcode::HALT | Opcode::REVERT => 0,
@@ -55,6 +59,8 @@ mod tests {
         assert_eq!(gas_cost(Opcode::SLOAD), 200);
         assert_eq!(gas_cost(Opcode::SSTORE), 5000);
         assert_eq!(gas_cost(Opcode::HASH), 30);
+        assert_eq!(gas_cost(Opcode::PEDERSEN_COMMIT), 5000);
+        assert_eq!(gas_cost(Opcode::ZK_RANGEPROOF), 50000);
         assert_eq!(gas_cost(Opcode::CALL), 4000);
         assert_eq!(gas_cost(Opcode::TRANSFER), 9000);
         assert_eq!(gas_cost(Opcode::MEMCOPY), 24);

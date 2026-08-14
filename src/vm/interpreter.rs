@@ -460,6 +460,39 @@ impl Interpreter {
                 Ok(Action::Continue)
             }
 
+            Opcode::PEDERSEN_COMMIT => {
+                let dst = self.get_register(0, &inst.operands)?;
+                let value = self.get_operand_value(1, &inst.operands)?;
+                let blinding_off = self.get_operand_value(2, &inst.operands)? as usize;
+                let blinding = self.read_string_ref(blinding_off)?;
+                if blinding.len() != crate::crypto::zk::COMMITMENT_SIZE {
+                    self.reverted = true;
+                    return Err(VmError::Revert("Invalid blinding length".into()));
+                }
+                let mut bytes = [0u8; crate::crypto::zk::COMMITMENT_SIZE];
+                bytes.copy_from_slice(&blinding);
+                let commitment = crate::crypto::zk::commit(value, &bytes);
+                self.registers[dst] = self.write_string_ref(&commitment)?;
+                Ok(Action::Continue)
+            }
+
+            Opcode::ZK_RANGEPROOF => {
+                let dst = self.get_register(0, &inst.operands)?;
+                let commit_off = self.get_operand_value(1, &inst.operands)? as usize;
+                let proof_off = self.get_operand_value(2, &inst.operands)? as usize;
+                let commitment = self.read_string_ref(commit_off)?;
+                if commitment.len() != crate::crypto::zk::COMMITMENT_SIZE {
+                    self.reverted = true;
+                    return Err(VmError::Revert("Invalid commitment length".into()));
+                }
+                let mut bytes = [0u8; crate::crypto::zk::COMMITMENT_SIZE];
+                bytes.copy_from_slice(&commitment);
+                let proof = self.read_string_ref(proof_off)?;
+                self.registers[dst] =
+                    if crate::crypto::zk::verify_range(&bytes, &proof) { 1 } else { 0 };
+                Ok(Action::Continue)
+            }
+
             _ => Err(VmError::InvalidOpcode(inst.opcode as u8)),
         }
     }
@@ -502,7 +535,10 @@ impl Interpreter {
 
     fn write_address_string(&mut self, address: crate::crypto::Address) -> Result<u64, VmError> {
         let bytes = address.to_hex();
-        let payload = bytes.as_bytes();
+        self.write_string_ref(bytes.as_bytes())
+    }
+
+    fn write_string_ref(&mut self, payload: &[u8]) -> Result<u64, VmError> {
         let size = 8 + payload.len();
         if self.context_top < size {
             return Err(VmError::MemoryAccessOutOfBounds);
@@ -902,5 +938,108 @@ mod tests {
         assert_eq!(&mem[base + 8..base + 13], b"hello");
         assert_eq!(&mem[base + 13..base + 21], &(2u64).to_le_bytes());
         assert_eq!(&mem[base + 21..base + 23], b"ab");
+    }
+
+    #[test]
+    fn test_interpreter_zk_opcodes() {
+        let blinding = [7u8; 32];
+        let (proof, commitment) = crate::crypto::zk::prove_range(42, &blinding);
+        let wrong_commitment = crate::crypto::zk::commit(43, &blinding);
+        let mut tampered = proof.clone();
+        tampered[0] ^= 0xFF;
+
+        fn write_ref(mem: &mut Interpreter, offset: usize, data: &[u8]) {
+            mem.write_memory(offset, &(data.len() as u64).to_le_bytes()).unwrap();
+            mem.write_memory(offset + 8, data).unwrap();
+        }
+
+        const BLINDING: usize = 0x1000;
+        const COMMITMENT: usize = 0x1100;
+        const PROOF: usize = 0x2000;
+        const TAMPERED: usize = 0x3000;
+        const WRONG: usize = 0x4000;
+
+        let context = make_test_context();
+        let mut interp = Interpreter::new(context);
+        write_ref(&mut interp, BLINDING, &blinding);
+        write_ref(&mut interp, COMMITMENT, &commitment);
+        write_ref(&mut interp, PROOF, &proof);
+        write_ref(&mut interp, TAMPERED, &tampered);
+        write_ref(&mut interp, WRONG, &wrong_commitment);
+
+        let bytecode = BytecodeParser::encode(&[
+            Instruction {
+                opcode: Opcode::PEDERSEN_COMMIT,
+                operands: vec![
+                    Operand::Register(0),
+                    Operand::Immediate(42),
+                    Operand::Immediate(BLINDING as i64),
+                ],
+            },
+            Instruction {
+                opcode: Opcode::ZK_RANGEPROOF,
+                operands: vec![
+                    Operand::Register(1),
+                    Operand::Immediate(COMMITMENT as i64),
+                    Operand::Immediate(PROOF as i64),
+                ],
+            },
+            Instruction {
+                opcode: Opcode::ZK_RANGEPROOF,
+                operands: vec![
+                    Operand::Register(2),
+                    Operand::Immediate(COMMITMENT as i64),
+                    Operand::Immediate(TAMPERED as i64),
+                ],
+            },
+            Instruction {
+                opcode: Opcode::ZK_RANGEPROOF,
+                operands: vec![
+                    Operand::Register(3),
+                    Operand::Immediate(WRONG as i64),
+                    Operand::Immediate(PROOF as i64),
+                ],
+            },
+            Instruction {
+                opcode: Opcode::HALT,
+                operands: vec![],
+            },
+        ]);
+
+        let mut state = crate::state::State::new();
+        let mut host = HostContext::new(&mut state);
+        interp.execute(&bytecode, &mut host).unwrap();
+
+        assert_eq!(interp.registers[1], 1, "valid proof accepted");
+        assert_eq!(interp.registers[2], 0, "tampered proof rejected");
+        assert_eq!(interp.registers[3], 0, "mismatched commitment rejected");
+
+        let offset = interp.registers[0] as usize;
+        let mem = interp.memory_data();
+        let stored = &mem[offset + 8..offset + 8 + 32];
+        assert_eq!(stored, &commitment, "PEDERSEN_COMMIT stores the right commitment");
+    }
+
+    #[test]
+    fn test_interpreter_zk_invalid_blinding_reverts() {
+        let context = make_test_context();
+        let mut interp = Interpreter::new(context);
+        interp
+            .write_memory(0x2000, &(31u64).to_le_bytes())
+            .unwrap();
+        interp.write_memory(0x2008, &[1u8; 31]).unwrap();
+        let bytecode = BytecodeParser::encode(&[Instruction {
+            opcode: Opcode::PEDERSEN_COMMIT,
+            operands: vec![
+                Operand::Register(0),
+                Operand::Immediate(1),
+                Operand::Immediate(0x2000),
+            ],
+        }]);
+        let mut state = crate::state::State::new();
+        let mut host = HostContext::new(&mut state);
+        let result = interp.execute(&bytecode, &mut host);
+        assert!(result.is_err());
+        assert!(interp.is_reverted());
     }
 }

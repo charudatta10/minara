@@ -1,6 +1,7 @@
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(clippy::upper_case_acronyms)]
+#[allow(non_camel_case_types)]
 pub enum Opcode {
     NOP = 0x00,
     MOV = 0x01,
@@ -40,6 +41,8 @@ pub enum Opcode {
     CONTRACTCALL = 0x71,
     HASH = 0x80,
     VERIFY = 0x81,
+    PEDERSEN_COMMIT = 0x82,
+    ZK_RANGEPROOF = 0x83,
     EMIT = 0x90,
     MEMCOPY = 0x93,
     HALT = 0xF0,
@@ -87,6 +90,8 @@ impl Opcode {
             0x71 => Some(Opcode::CONTRACTCALL),
             0x80 => Some(Opcode::HASH),
             0x81 => Some(Opcode::VERIFY),
+            0x82 => Some(Opcode::PEDERSEN_COMMIT),
+            0x83 => Some(Opcode::ZK_RANGEPROOF),
             0x90 => Some(Opcode::EMIT),
             0x93 => Some(Opcode::MEMCOPY),
             0xF0 => Some(Opcode::HALT),
@@ -186,6 +191,8 @@ impl BytecodeParser {
             Opcode::SDELETE => 1,
             Opcode::HASH => 3,
             Opcode::VERIFY | Opcode::EMIT => 2,
+            Opcode::PEDERSEN_COMMIT => 3,
+            Opcode::ZK_RANGEPROOF => 3,
             Opcode::MEMCOPY => 3,
             Opcode::MOV | Opcode::LOAD | Opcode::STORE => 2,
             Opcode::ADD | Opcode::SUB | Opcode::MUL | Opcode::DIV | Opcode::MOD => 3,

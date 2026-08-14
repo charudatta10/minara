@@ -10,6 +10,7 @@ minara (binary crate, also compiles to wasm32-unknown-unknown)
 │   ├── hashing.rs      — BLAKE3-based Hash type, hex encoding
 │   ├── signatures.rs   — Ed25519 SecretKey, PublicKey, Signature wrappers
 │   ├── addresses.rs    — 20-byte Address derivation from public key hash
+│   ├── zk.rs           — Pedersen commitments + Bulletproofs rangeproofs (64-bit), deterministic BLAKE3-seeded verifier RNG
 │   └── mod.rs          — Re-exports
 ├── blockchain
 │   ├── transaction.rs  — Transaction types (Transfer/Deploy/Call), canonical serialization
@@ -84,6 +85,15 @@ Everything compiles into one self-contained native binary. No external runtime d
 - No HashMap iteration ordering dependency (BTreeMap used where order matters)
 - No platform-dependent behavior in state transitions
 - BLAKE3 for all hashing (deterministic across platforms)
+
+### Zero-Knowledge Verification
+- TinyVM exposes two ZK opcodes: `PEDERSEN_COMMIT` (0x82) and `ZK_RANGEPROOF` (0x83).
+- Uses Bulletproofs (Ristretto): no trusted setup, no pairings, discrete-log only — the
+  smallest real ZK option, and a mirror of the inner-product argument fragment Mina's Kimchi
+  uses.
+- Proofs are generated off-chain (`crypto::zk::prove_range`); only verification runs on-chain.
+- Verification uses a deterministic BLAKE3-seeded RNG for the verifier's batching challenge,
+  so it is reproducible and needs no OS entropy source (the wasm browser node).
 
 ### Error Handling
 - `Result<T, E>` throughout

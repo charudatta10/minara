@@ -1,6 +1,6 @@
 [package]
 name = "minara"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 description = "A tiny production-ready blockchain"
 
@@ -15,8 +15,12 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 blake3 = "1"
+bulletproofs = { version = "4", default-features = false }
+curve25519-dalek-ng = { version = "4", default-features = false, features = ["alloc", "u64_backend"] }
 ed25519-dalek = { version = "2", features = ["zeroize"] }
+merlin = { version = "3", default-features = false }
 rand = { version = "0.8", optional = true }
+rand_core = { version = "0.6", default-features = false }
 rusqlite = { version = "0.40.1", features = ["bundled"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

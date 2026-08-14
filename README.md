@@ -7,9 +7,10 @@ A tiny production-ready blockchain in a single binary.
 Minara is a minimal, self-contained blockchain implementing:
 
 - **PoA consensus** with deterministic proposer selection
-- **TinyVM** — a custom register-based smart contract VM (42 opcodes, gas metering)
+- **TinyVM** — a custom register-based smart contract VM (44 opcodes, gas metering)
 - **Lua smart contracts** — compile `function`-based Lua to TinyVM bytecode (`minara contract compile-lua`)
 - **Ed25519 signatures** and **BLAKE3 hashing**
+- **Zero-knowledge opcodes** — Pedersen commitments and Bulletproofs rangeproofs (64-bit range) verifiable on-chain via `PEDERSEN_COMMIT` / `ZK_RANGEPROOF`, no trusted setup
 - **SQLite persistence** — blocks, state, receipts and events
 - **P2P networking** over raw TCP (discovery, gossip, sync)
 - **Embedded block explorer** served from the node
@@ -226,6 +227,7 @@ See [SPEC.md](SPEC.md) for the canonical consensus specification.
 |----------|-------------|
 | [SPEC.md](SPEC.md) | Consensus specification |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module structure and design |
+| [MINA_COMPARISON.md](docs/MINA_COMPARISON.md) | Mina Protocol vs Minara feature comparison |
 | [web/README.md](web/README.md) | Web app docs, wasm build, JS↔Rust ABI table |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 

@@ -82,6 +82,8 @@ impl Assembler {
             "CONTRACTCALL" => Opcode::CONTRACTCALL,
             "HASH" => Opcode::HASH,
             "VERIFY" => Opcode::VERIFY,
+            "PEDERSEN_COMMIT" => Opcode::PEDERSEN_COMMIT,
+            "ZK_RANGEPROOF" => Opcode::ZK_RANGEPROOF,
             "EMIT" => Opcode::EMIT,
             "MEMCOPY" => Opcode::MEMCOPY,
             "HALT" => Opcode::HALT,

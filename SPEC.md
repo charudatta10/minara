@@ -212,6 +212,8 @@ Every instruction has a deterministic gas cost:
 | System (CALLER, ADDRESS, BALANCE) | 10 |
 | TRANSFER, CONTRACTCALL | 1,000 |
 | HASH, VERIFY | 50 / 100 |
+| PEDERSEN_COMMIT | 5,000 |
+| ZK_RANGEPROOF | 50,000 |
 | EMIT | 50 |
 
 Memory expansion cost: `words^2 / 512` (words = ceil(new_size / 32))
@@ -279,6 +281,8 @@ Operand encoding:
 | CONTRACTCALL | 0x71 | addr_reg, value_reg, gas_reg | Call another contract |
 | HASH | 0x80 | dst_reg, off_imm, len_imm | BLAKE3 hash of memory range |
 | VERIFY | 0x81 | dst_reg, key_reg, sig_reg | Ed25519 verify |
+| PEDERSEN_COMMIT | 0x82 | dst_reg, value_imm/reg, blinding_ref | Pedersen commitment (32 bytes) written as string ref, offset → dst |
+| ZK_RANGEPROOF | 0x83 | dst_reg, commitment_ref, proof_ref | Bulletproofs verify (64-bit range): 1 if valid, 0 otherwise; invalid ref lengths REVERT |
 | EMIT | 0x90 | off_imm, len_imm | Emit event with memory range as payload |
 | MEMCOPY | 0x93 | dst_imm, src_imm, len_imm | Copy memory range |
 | HALT | 0xF0 | — | Stop execution |
@@ -296,6 +300,22 @@ On contract entry, arguments are written as length-prefixed string refs starting
 `ENTRY_ARGS_BASE` (1024). Each argument is `len[u64 LE] | payload`, packed consecutively.
 Register `R14` holds the argument count. The method prologue reads each ref and advances its
 scratch pointer past the argument table.
+
+### Zero-Knowledge Primitives
+
+Minara ships a small Bulletproofs fragment for on-chain zero-knowledge verification. Unlike
+SNARKs it needs no trusted setup and no pairing-friendly curves — only discrete-log
+assumptions over the Ristretto group.
+
+- Pedersen commitment: `C = value * B + blinding * B_blinding`, 32 bytes. Hiding (given
+  unknown blinding) and binding. `PEDERSEN_COMMIT` writes the committed bytes as a string ref.
+- Rangeproof: proves a committed value lies in `[0, 2^64)`. `ZK_RANGEPROOF` verifies a proof
+  against a 32-byte commitment and writes `1`/`0` to `dst`.
+- Proofs are generated off-chain (wallet/CLI) via the same `crypto::zk` module; only
+  verification runs on-chain.
+- Verification uses a deterministic BLAKE3-seeded RNG for the verifier's batching challenge,
+  so it is reproducible and works without an OS entropy source (the wasm browser node).
+- Wire format: commitment is 32 bytes, proofs are ~672 bytes.
 
 ## 8. Networking Protocol
 
