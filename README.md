@@ -1,5 +1,10 @@
 # Minara
 
+<p align="center">
+  <img src="assets/cover.png" alt="minara" width="800"/>
+</p>
+
+
 ![Version](https://img.shields.io/github/v/release/chaito10/minara)
 
 A tiny production-ready blockchain in a single binary.
