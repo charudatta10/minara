@@ -2,6 +2,18 @@
 
 All notable changes to Minara are documented here.
 
+## [v0.4.1] - 2026-08-14
+
+### Added
+- ZK opcodes: on-chain verification of Pedersen commitments and Bulletproofs rangeproofs (64-bit range) via `PEDERSEN_COMMIT` / `ZK_RANGEPROOF` with no trusted setup
+
+### Fixed
+- Release workflow now checks out the repository so `RELEASE_NOTES.md` is available
+- Release workflow notes step corrected
+
+### Changed
+- Docs site updated for the unified web app
+
 ## [0.3.0] - 2026-08-13
 
 ### Added

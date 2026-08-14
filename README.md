@@ -1,5 +1,7 @@
 # Minara
 
+![Version](https://img.shields.io/github/v/release/chaito10/minara)
+
 A tiny production-ready blockchain in a single binary.
 
 ## What is it?
